@@ -2599,7 +2599,7 @@ export interface components {
         /** @description A spoken narration with captions from its words. Omit for the plan's choice, else none. */
         VoiceoverInput: {
             enabled: boolean;
-            /** @description A Kokoro voice (af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella, bm_george, …) or, when the deployment has an ElevenLabs key, an ElevenLabs voice id. Default: af_heart (or the ElevenLabs default). */
+            /** @description Leave out for the deployment's default voice: the ElevenLabs default when the deployment has ElevenLabs, else the built-in af_heart. To choose one: an ElevenLabs voice id from GET /api/v1/voices, or a built-in Kokoro voice (af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella, bm_george, …), which is spoken by Kokoro even with ElevenLabs on. */
             voice?: string;
             /** @description Default 1. */
             speed?: number;

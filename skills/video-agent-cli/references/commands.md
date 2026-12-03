@@ -114,7 +114,7 @@ video-agent create "A demo of adding a webhook" --recording ./take1 --hide-text 
 - `--answers <value>`: The answers: a JSON file, or '-' for stdin.
 - `--duration <n>`: Target length in seconds.
 - `--sound <value>`: silent, music or music_sfx.
-- `--voice <value>`: A voice-over in this voice (e.g. af_heart), or off.
+- `--voice <value>`: A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off.
 - `--media <value>` (repeatable): A media id, or a file to upload first (file:"caption" sets its caption). Repeatable, up to 12.
 - `--tag <value>` (repeatable): A tag to file it under, like demo. Repeatable, up to 10. (needs tags on the server)
 - `--webhook-url <value>`: Also send this video's webhook events here.
@@ -145,7 +145,7 @@ video-agent revise vid_01… "Make the end card orange" --wait
 - `--look <value>`: Restyle with this Look, or none for no look.
 - `--duration <n>`: Target length in seconds.
 - `--sound <value>`: silent, music or music_sfx.
-- `--voice <value>`: A voice-over in this voice (e.g. af_heart), or off.
+- `--voice <value>`: A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off.
 - `--media <value>` (repeatable): A media id, or a file to upload first (file:"caption" sets its caption). Repeatable, up to 12.
 - `--webhook-url <value>`: Also send this video's webhook events here.
 - `--idempotency-key <value>`: Retrying with the same key never makes two.
@@ -195,7 +195,7 @@ video-agent remix vid_01… "Same format, about edge functions"
 - `--look <value>`: A Look id, or none (default: the source's).
 - `--duration <n>`: Target length in seconds.
 - `--sound <value>`: silent, music or music_sfx.
-- `--voice <value>`: A voice-over in this voice (e.g. af_heart), or off.
+- `--voice <value>`: A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off.
 - `--media <value>` (repeatable): A media id, or a file to upload first (file:"caption" sets its caption). Repeatable, up to 12.
 - `--webhook-url <value>`: Also send this video's webhook events here.
 - `--idempotency-key <value>`: Retrying with the same key never makes two.

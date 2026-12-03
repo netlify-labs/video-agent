@@ -171,7 +171,11 @@ export const COMMANDS: CommandSpec[] = [
       answers: { type: 'string', description: "The answers: a JSON file, or '-' for stdin." },
       duration: { type: 'number', description: 'Target length in seconds.' },
       sound: { type: 'string', description: 'silent, music or music_sfx.' },
-      voice: { type: 'string', description: 'A voice-over in this voice (e.g. af_heart), or off.' },
+      voice: {
+        type: 'string',
+        description:
+          "A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off.",
+      },
       media: {
         type: 'string',
         multiple: true,
@@ -239,7 +243,11 @@ export const COMMANDS: CommandSpec[] = [
       look: { type: 'string', description: 'Restyle with this Look, or none for no look.' },
       duration: { type: 'number', description: 'Target length in seconds.' },
       sound: { type: 'string', description: 'silent, music or music_sfx.' },
-      voice: { type: 'string', description: 'A voice-over in this voice (e.g. af_heart), or off.' },
+      voice: {
+        type: 'string',
+        description:
+          "A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off.",
+      },
       media: {
         type: 'string',
         multiple: true,
@@ -300,7 +308,11 @@ export const COMMANDS: CommandSpec[] = [
       look: { type: 'string', description: "A Look id, or none (default: the source's)." },
       duration: { type: 'number', description: 'Target length in seconds.' },
       sound: { type: 'string', description: 'silent, music or music_sfx.' },
-      voice: { type: 'string', description: 'A voice-over in this voice (e.g. af_heart), or off.' },
+      voice: {
+        type: 'string',
+        description:
+          "A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off.",
+      },
       media: {
         type: 'string',
         multiple: true,

@@ -38,7 +38,7 @@ describe('MCP', () => {
     const { h, key } = await setup()
     const r = await rpc(h, key, 'tools/list', {}, 1, '/mcp')
     expect(r.status).toBe(200)
-    expect((r.body as { result: { tools: unknown[] } }).result.tools).toHaveLength(23)
+    expect((r.body as { result: { tools: unknown[] } }).result.tools).toHaveLength(24)
   })
 
   it('offers no notification stream: GET and DELETE are 405, and 401 without a key', async () => {
@@ -80,6 +80,7 @@ describe('MCP', () => {
       'list_looks',
       'list_media',
       'list_videos',
+      'list_voices',
       'plan_brief',
       'plan_video',
       'publish_video',
@@ -392,5 +393,40 @@ describe('MCP prompts', () => {
     })) as { instructions: string; capabilities: Record<string, unknown> }
     expect(init.capabilities.prompts).toBeDefined()
     expect(init.instructions).toContain('prompts/list')
+  })
+})
+
+describe('MCP voices', () => {
+  it('list_voices names the built-in voices and their default without ElevenLabs', async () => {
+    const { h, key } = await setup()
+    const { data } = await tool(h, key, 'list_voices', {})
+    expect(data.provider).toBe('kokoro')
+    expect(data.default).toBe('af_heart')
+    expect(data.voices.every((v: { provider: string }) => v.provider === 'kokoro')).toBe(true)
+  })
+
+  it('list_voices puts ElevenLabs first, with its default, when the deployment has it', async () => {
+    const { h, key } = await setup()
+    h.deps.config.elevenlabsKeySet = true
+    h.deps.config.elevenlabsApiKey = null
+    h.deps.config.elevenlabsVoiceId = 'EXAVITQu4vr4xnSDxMaL'
+    const { data } = await tool(h, key, 'list_voices', {})
+    expect(data.provider).toBe('elevenlabs')
+    expect(data.default).toBe('EXAVITQu4vr4xnSDxMaL')
+    expect(data.voices[0]).toMatchObject({
+      id: 'CwhRBWXzGAHq8TQ4Fs17',
+      name: 'Roger',
+      provider: 'elevenlabs',
+    })
+    expect(data.voices.some((v: { id: string }) => v.id === 'af_heart')).toBe(true)
+  })
+
+  it("tells clients to leave the voice out, so a video gets the deployment's default", async () => {
+    const { h, key } = await setup()
+    const r = await rpc(h, key, 'tools/list', {})
+    const tools = (r.body as { result: { tools: { name: string; inputSchema: unknown }[] } }).result.tools
+    const schema = JSON.stringify(tools.find((t) => t.name === 'create_video')?.inputSchema)
+    expect(schema).toContain('Leave out unless the person names a voice')
+    expect(schema).not.toContain('af_heart (default)')
   })
 })

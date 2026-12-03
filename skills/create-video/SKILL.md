@@ -65,6 +65,10 @@ the version in progress), `list_media` (the team's logos, screenshots, clips, fo
 `import_music` (find CC0 or CC BY music on Openverse and add it to the library; `get_music_job` finishes a slow one),
 `list_comments`, `add_comment` and `set_verdict` (review; see the recipes).
 
+**AI voice-over.** Pass `voiceover: true` (or a `script`) and leave `voice` out: the video gets the deployment's
+default voice, which is an ElevenLabs voice when the deployment has ElevenLabs. Only when the person asks for a
+particular voice, call `list_voices` and pass its id as `voiceover.voice`.
+
 **Your own voice-over.** To narrate a video with a recording of the person's voice, upload the audio file, place it
 with `add_narration` (media ids only, never URLs; it takes the video's narration lock), check it with
 `get_narration`, then render with `render_with_narration` (a run that costs credits). The steps, limits and the upload

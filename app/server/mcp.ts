@@ -58,7 +58,8 @@ import {
   type NarrationOp,
 } from './lib/timeline.js'
 import { clip } from './lib/log.js'
-import { ONE_WAY_WORDS, SPEED_RANGE, VOICE_ID } from './lib/voice.js'
+import { DEFAULT_KOKORO_VOICE, ONE_WAY_WORDS, SPEED_RANGE, VOICE_ID } from './lib/voice.js'
+import { KOKORO_VOICES, listVoices } from './domain/voices.js'
 import { MEDIA_KINDS } from './lib/media/classify.js'
 import { registerPrompts } from './mcp-prompts.js'
 import { enabledEngines, type EngineId } from './domain/engines.js'
@@ -99,7 +100,7 @@ function voiceoverArg(describe: string) {
           .regex(VOICE_ID)
           .optional()
           .describe(
-            'A Kokoro voice: af_heart (default), af_nova, af_sky, am_adam, am_michael, bf_emma, bm_george.',
+            "Leave out unless the person names a voice: the video then gets the deployment's default voice (an ElevenLabs voice when the deployment has ElevenLabs, else the built-in af_heart). To choose one, pass an id from list_voices.",
           ),
         speed: z.number().min(SPEED_RANGE[0]).max(SPEED_RANGE[1]).optional().describe('0.7-1.3, default 1.'),
         script: z
@@ -1116,6 +1117,41 @@ When to use: before creating a video, unless the person already named a style: o
               },
             })),
           default: defaultLook,
+        }
+      }),
+  )
+
+  server.registerTool(
+    'list_voices',
+    {
+      title: 'List voices',
+      description: `The voices a voice-over can be spoken in, and the default. With ElevenLabs on this deployment, its voices come first and the default is one of them; the built-in voices always work. Pass an id as voiceover.voice to create_video, revise_video or remix_video.
+
+When to use: only when the person asks for a particular voice (by name, accent or style). Otherwise leave voiceover.voice out: the default is used.`,
+      inputSchema: {},
+      annotations: {
+        title: 'List voices',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    () =>
+      run(async () => {
+        const v = await listVoices(deps)
+        return {
+          provider: v.provider,
+          default: v.default ?? DEFAULT_KOKORO_VOICE,
+          voices: [
+            ...v.items.map((x) => ({
+              id: x.id,
+              name: x.name,
+              description: x.description,
+              provider: 'elevenlabs' as const,
+            })),
+            ...KOKORO_VOICES.map((x) => ({ ...x, provider: 'kokoro' as const })),
+          ],
         }
       }),
   )

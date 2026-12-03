@@ -44,7 +44,7 @@ export const VoiceoverInputSchema = z
     enabled: z.boolean(),
     voice: z.string().regex(VOICE_ID).optional().openapi({
       description:
-        'A Kokoro voice (af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella, bm_george, …) or, when the deployment has an ElevenLabs key, an ElevenLabs voice id. Default: af_heart (or the ElevenLabs default).',
+        "Leave out for the deployment's default voice: the ElevenLabs default when the deployment has ElevenLabs, else the built-in af_heart. To choose one: an ElevenLabs voice id from GET /api/v1/voices, or a built-in Kokoro voice (af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella, bm_george, …), which is spoken by Kokoro even with ElevenLabs on.",
     }),
     speed: z
       .number()

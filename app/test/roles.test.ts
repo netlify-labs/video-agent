@@ -198,6 +198,7 @@ describe('MCP tools by role', () => {
         'list_looks',
         'list_media',
         'list_videos',
+        'list_voices',
         'plan_brief',
         'plan_video',
         'publish_video',
@@ -220,6 +221,7 @@ describe('MCP tools by role', () => {
       'list_looks',
       'list_media',
       'list_videos',
+      'list_voices',
       'set_verdict',
       'show_video',
     ])
@@ -232,6 +234,7 @@ describe('MCP tools by role', () => {
       'list_looks',
       'list_media',
       'list_videos',
+      'list_voices',
       'show_video',
     ])
   })

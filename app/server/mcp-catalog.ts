@@ -70,6 +70,12 @@ export const MCP_TOOLS: readonly McpCatalogEntry[] = [
     access: 'everyone',
   },
   {
+    name: 'list_voices',
+    summary:
+      'The voices a voice-over can use (ElevenLabs when the deployment has it, and the built-in ones), and the default.',
+    access: 'everyone',
+  },
+  {
     name: 'list_destinations',
     summary: 'Where else a version can be published (YouTube, HTTP destinations), and their targets.',
     access: 'creators',

@@ -28,6 +28,18 @@ export interface Voices {
   items: VoiceOption[]
 }
 
+/** The built-in Kokoro voices the app offers (the web picker lists the same ones); they work on every deployment. */
+export const KOKORO_VOICES: readonly { id: string; name: string; description: string }[] = [
+  { id: 'af_heart', name: 'Heart', description: 'US, warm' },
+  { id: 'af_nova', name: 'Nova', description: 'US, bright' },
+  { id: 'af_sky', name: 'Sky', description: 'US, upbeat' },
+  { id: 'am_adam', name: 'Adam', description: 'US, calm' },
+  { id: 'am_michael', name: 'Michael', description: 'US, confident' },
+  { id: 'bf_emma', name: 'Emma', description: 'UK, clear' },
+  { id: 'bf_isabella', name: 'Isabella', description: 'UK, soft' },
+  { id: 'bm_george', name: 'George', description: 'UK, steady' },
+]
+
 /** ElevenLabs' default voices: free plans may use these through the API, but not library voices. */
 export const ELEVENLABS_DEFAULT_VOICES: VoiceOption[] = [
   { id: 'CwhRBWXzGAHq8TQ4Fs17', name: 'Roger', description: 'US, laid-back', previewUrl: null },

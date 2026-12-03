@@ -155,7 +155,7 @@
         },
         "voice": {
           "type": "string",
-          "description": "A voice-over in this voice (e.g. af_heart), or off."
+          "description": "A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off."
         },
         "media": {
           "type": "string",
@@ -277,7 +277,7 @@
         },
         "voice": {
           "type": "string",
-          "description": "A voice-over in this voice (e.g. af_heart), or off."
+          "description": "A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off."
         },
         "media": {
           "type": "string",
@@ -445,7 +445,7 @@
         },
         "voice": {
           "type": "string",
-          "description": "A voice-over in this voice (e.g. af_heart), or off."
+          "description": "A voice-over: on for the deployment's default voice (ElevenLabs when it has it), a voice id, or off."
         },
         "media": {
           "type": "string",

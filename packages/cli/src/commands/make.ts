@@ -100,6 +100,14 @@ function tagsOf(ctx: Ctx): { tags?: string[] } {
   return tags.length ? { tags } : {}
 }
 
+/** --voice: off, on (or default: the deployment's default voice, ElevenLabs when it has it), or a voice id. */
+const voiceoverOf = (voice: string) =>
+  voice === 'off'
+    ? { enabled: false }
+    : voice === 'on' || voice === 'default'
+      ? { enabled: true }
+      : { enabled: true, voice }
+
 /** The fields create, revise and remix share. */
 async function common(ctx: Ctx) {
   const voice = str(ctx, 'voice')
@@ -107,7 +115,7 @@ async function common(ctx: Ctx) {
   return {
     ...opt('durationSec', num(ctx, 'duration')),
     ...(str(ctx, 'sound') ? { sound: str(ctx, 'sound') as 'silent' | 'music' | 'music_sfx' } : {}),
-    ...(voice ? { voiceover: voice === 'off' ? { enabled: false } : { enabled: true, voice } } : {}),
+    ...(voice ? { voiceover: voiceoverOf(voice) } : {}),
     ...(media ? { mediaIds: media } : {}),
     ...opt('webhookUrl', str(ctx, 'webhook-url')),
     ...lookOf(ctx),
