@@ -457,6 +457,17 @@ test('admin, keys and setup render', async ({ page }) => {
   await expect(page.getByText('Everything needed is in place. People can make videos.')).toBeVisible()
 })
 
+test('setup: the company context line copies a prompt for a coding agent', async ({ page, context }) => {
+  test.skip(test.info().project.name !== 'desktop', 'Clipboard permissions are a desktop check.')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/setup')
+  await page.getByRole('button', { name: 'Copy a prompt for your agent' }).click()
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+  const copied = String(await page.evaluate('navigator.clipboard.readText()'))
+  expect(copied).toContain('context/BRAND.md')
+  expect(copied).toContain('"default": true')
+})
+
 test('admins turn recorded voice-over off and size its storage', async ({ page }) => {
   await page.goto('/admin')
   const toggle = page.getByRole('switch', { name: 'People can record their own voice-over' })
