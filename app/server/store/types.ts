@@ -284,6 +284,16 @@ export interface Repo {
   deleteStaleNarrationLocks(before: string): Promise<number>
   /** Per media id, the distinct videos (job ids) whose versions use it. */
   mediaUsage(mediaIds: string[]): Promise<Record<string, string[]>>
+  /** Sets one person's thumbs (1 or -1) on a track for a video ('' for the library); 0 removes it. */
+  setMusicRating(r: {
+    mediaId: string
+    userId: string
+    jobId: string
+    value: -1 | 0 | 1
+    at: string
+  }): Promise<void>
+  /** Per media id, every rating on it (ids without ratings are left out). */
+  musicRatings(mediaIds: string[]): Promise<Record<string, MusicRatingRow[]>>
   /**
    * Screen recordings no undeleted video uses, oldest first, that GC isn't deleting: each with `everUsed` (a version
    * of a since-deleted video listed it), so retention can start when the last using video went.
@@ -506,6 +516,15 @@ export interface PublicationFence {
   fence: number
   generation: number
   desired: DestinationPublicationRow['desired']
+}
+
+/** One person's thumbs on a music track, for one video ('' for the library). */
+export interface MusicRatingRow {
+  mediaId: string
+  userId: string
+  jobId: string
+  value: number
+  updatedAt: string
 }
 
 export interface Store extends Repo {

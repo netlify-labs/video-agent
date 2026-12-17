@@ -244,12 +244,18 @@ export declare function resources(t: Transport): {
         getTrace: (id: string | number, opts?: CallOptions) => Promise<Ok<"/api/v1/media/{id}/trace", "get">>;
         /** List media (`listMedia`) */
         list: (input?: Input<"/api/v1/media", "get">, opts?: CallOptions) => Promise<Ok<"/api/v1/media", "get">>;
+        /** Rate a music track (`setMediaRating`) */
+        rate: (id: string | number, input: Input<"/api/v1/media/{id}/rating", "put">, opts?: CallOptions) => Promise<Ok<"/api/v1/media/{id}/rating", "put">>;
+        /** A music track's rating (`getMediaRating`) */
+        rating: (id: string | number, input?: Input<"/api/v1/media/{id}/rating", "get">, opts?: CallOptions) => Promise<Ok<"/api/v1/media/{id}/rating", "get">>;
         /** List a video's recordings (`listRecordings`) */
         recordings: (id: string | number, opts?: CallOptions) => Promise<Ok<"/api/v1/videos/{id}/recordings", "get">>;
         /** Set a screen recording's pointer trace (`setMediaTrace`) */
         setTrace: (id: string | number, input: Input<"/api/v1/media/{id}/trace", "put">, opts?: CallOptions) => Promise<Ok<"/api/v1/media/{id}/trace", "put">>;
         /** Rename or annotate an item (`updateMedia`) */
         update: (id: string | number, input?: Input<"/api/v1/media/{id}", "patch">, opts?: CallOptions) => Promise<Ok<"/api/v1/media/{id}", "patch">>;
+        /** Videos that use an item (`listMediaVideos`) */
+        videos: (id: string | number, opts?: CallOptions) => Promise<Ok<"/api/v1/media/{id}/videos", "get">>;
     };
     music: {
         /** List quick music picks (`listCommonMusic`) */
@@ -462,6 +468,12 @@ export declare function uploadMedia(d: MediaHelperDeps, file: string | Blob | Ui
     };
     createdAt: string;
     usedIn: number;
+    rating: {
+        up: number;
+        down: number;
+        score: number;
+        mine: "up" | "down" | null;
+    } | null;
     urls: {
         file: string;
         original: string;

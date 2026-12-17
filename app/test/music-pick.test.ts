@@ -6,7 +6,12 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { contextMeta } from '../server/generated/context.js'
 import { runManifestKey } from '../server/lib/run-manifest.js'
-import { chooseTrack, heuristicQuery, MUSIC_PICK_BUDGET_MS } from '../server/domain/music-pick.js'
+import {
+  chooseTrack,
+  heuristicQuery,
+  MUSIC_PICK_BUDGET_MS,
+  musicPickRandom,
+} from '../server/domain/music-pick.js'
 import { openverseTiming } from '../server/domain/openverse.js'
 import { runOpenverseJob } from '../server/domain/openverse-jobs.js'
 import { wakeMusicPick } from '../server/domain/reconciler.js'
@@ -94,7 +99,9 @@ beforeEach(() => {
   vi.stubGlobal('Netlify', { env: { get: () => undefined } })
   openverseTiming.sleep = async () => undefined
 })
+const realRandom = musicPickRandom.next
 afterEach(() => {
+  musicPickRandom.next = realRandom
   vi.unstubAllGlobals()
   contextMeta.music = null
   current = null
@@ -464,9 +471,11 @@ describe('when Openverse is slow or down', () => {
     h.deps.clock.advance(1000)
     await importTrack(h, ov, item(20, { title: 'Quiet Morning' }))
     h.deps.clock.advance(1000)
-    // Newest, and its name matches the mood, but an upload has no licence or credit to go with it.
-    await upload(h, h.member, MP3, 'filename=upbeat-electronic.mp3')
+    // Newest, but its name says nothing about the mood.
+    await upload(h, h.member, MP3, 'filename=theme.mp3')
     ov.searchStatus = 504
+    // The draw's low end: the best fit.
+    musicPickRandom.next = () => 0
     const vid = await create(h)
     await h.drive(4)
     const a = await attempt(h, vid)
@@ -492,22 +501,64 @@ describe('when Openverse is slow or down', () => {
     ])
   })
 
-  it('among equally good imports, picks the most recently used', async () => {
+  it('draws among equally good tracks at random, and buries a track with a low score', async () => {
     const h = harness()
     current = h.deps
     const ov = openverse(h, [])
     h.deps.gateway.isAvailable = false
-    const used = await importTrack(h, ov, item(30, { title: 'Corporate One' }))
+    const one = await importTrack(h, ov, item(30, { title: 'Corporate One' }))
     h.deps.clock.advance(1000)
-    await importTrack(h, ov, item(31, { title: 'Corporate Two' }))
-    // The older one was used in a video since, so it's the more recent.
-    const other = await create(h, { mediaIds: [used] })
-    await h.drive(4)
-    expect((await h.deps.store.listVersionMedia(other, 1)).map((m) => m.mediaId)).toEqual([used])
+    const two = await importTrack(h, ov, item(31, { title: 'Corporate Two' }))
     ov.searchStatus = 504
-    const vid = await create(h)
+    // The draw's low end picks the newer of two equals, the high end the older one.
+    musicPickRandom.next = () => 0
+    const first = await create(h)
+    await h.drive(4)
+    expect((await attempt(h, first)).musicPick).toMatchObject({ source: 'library', mediaId: two })
+    musicPickRandom.next = () => 0.999
+    const second = await create(h)
+    await h.drive(4)
+    expect((await attempt(h, second)).musicPick).toMatchObject({ source: 'library', mediaId: one })
+    // Three thumbs down bury Corporate Two: it isn't drawn while Corporate One would do.
+    for (const [as, vid] of [
+      [h.member, first],
+      [h.admin, first],
+      [h.member, ''],
+    ] as const)
+      expect(
+        (
+          await h.call('PUT', `/api/v1/media/${two}/rating`, {
+            as,
+            body: { value: 'down', ...(vid ? { videoId: vid } : {}) },
+          })
+        ).status,
+      ).toBe(200)
+    musicPickRandom.next = () => 0
+    const third = await create(h)
+    await h.drive(4)
+    expect((await attempt(h, third)).musicPick).toMatchObject({ source: 'library', mediaId: one })
+  })
+
+  it('uses a liked library track that fits the mood before searching Openverse', async () => {
+    const h = harness()
+    current = h.deps
+    openverse(h, [])
+    h.deps.gateway.isAvailable = false
+    const liked = await h.json<{ id: string }>(
+      await upload(h, h.member, MP3, 'filename=upbeat-electronic-anthem.mp3'),
+    )
+    const r = await h.json<{ score: number; mine: string }>(
+      await h.call('PUT', `/api/v1/media/${liked.id}/rating`, { as: h.member, body: { value: 'up' } }),
+    )
+    expect(r).toMatchObject({ up: 1, down: 0, score: 1, mine: 'up' })
+    const vid = await create(h, { prompt: 'An upbeat launch video for our new CLI' })
     await h.drive(1)
-    expect((await attempt(h, vid)).musicPick).toMatchObject({ source: 'library', mediaId: used })
+    expect((await attempt(h, vid)).musicPick).toMatchObject({
+      status: 'picked',
+      source: 'library',
+      mediaId: liked.id,
+    })
+    expect(searches(h)).toHaveLength(0)
   })
 
   it("never picks audio the author can't see: deleted, unfinished or rejected items", async () => {

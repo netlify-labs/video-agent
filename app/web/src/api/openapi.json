@@ -1237,6 +1237,13 @@
             ],
             "description": "Signed URLs for the poster and preview GIF, once the version has files (30 to 60 minutes; 5 to 10 for private videos). Use links for a fresh one."
           },
+          "musicMediaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library audio item playing as its music (rate it with PUT /api/v1/media/{id}/rating); null without one"
+          },
           "credits": {
             "type": "array",
             "items": {
@@ -1293,6 +1300,7 @@
           "poster",
           "links",
           "files",
+          "musicMediaId",
           "credits",
           "publications",
           "destinations"
@@ -2841,6 +2849,43 @@
             "type": "integer",
             "description": "Videos you can see that use it"
           },
+          "rating": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "up": {
+                "type": "integer"
+              },
+              "down": {
+                "type": "integer"
+              },
+              "score": {
+                "type": "integer",
+                "description": "Ups minus downs. Low scores make the server pick the track less often for new videos."
+              },
+              "mine": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "up",
+                  "down",
+                  null
+                ],
+                "description": "Your rating (for the video asked about)"
+              }
+            },
+            "required": [
+              "up",
+              "down",
+              "score",
+              "mine"
+            ],
+            "description": "For audio: thumbs up and down from everyone, and yours in the library; null otherwise"
+          },
           "urls": {
             "type": [
               "object",
@@ -2910,6 +2955,7 @@
           "uploader",
           "createdAt",
           "usedIn",
+          "rating",
           "urls",
           "canDelete",
           "source",
@@ -7944,6 +7990,140 @@
         },
         "required": [
           "queries"
+        ]
+      },
+      "MusicRating": {
+        "type": "object",
+        "properties": {
+          "up": {
+            "type": "integer"
+          },
+          "down": {
+            "type": "integer"
+          },
+          "score": {
+            "type": "integer",
+            "description": "Ups minus downs. Low scores make the server pick the track less often for new videos."
+          },
+          "mine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "up",
+              "down",
+              null
+            ],
+            "description": "Your rating (for the video asked about)"
+          }
+        },
+        "required": [
+          "up",
+          "down",
+          "score",
+          "mine"
+        ]
+      },
+      "RateMusic": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "up",
+              "down",
+              null
+            ],
+            "description": "Thumbs up or down; null clears yours"
+          },
+          "videoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video you heard it in (it must use the track); leave out to rate it in the library"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "MediaVideos": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Video"
+            },
+            "description": "Newest first, at most 50"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Every video you can see that uses it"
+          },
+          "rating": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "up": {
+                "type": "integer"
+              },
+              "down": {
+                "type": "integer"
+              },
+              "score": {
+                "type": "integer",
+                "description": "Ups minus downs. Low scores make the server pick the track less often for new videos."
+              },
+              "mine": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "up",
+                  "down",
+                  null
+                ],
+                "description": "Your rating (for the video asked about)"
+              }
+            },
+            "required": [
+              "up",
+              "down",
+              "score",
+              "mine"
+            ],
+            "description": "For audio: its rating in the library"
+          },
+          "myRatings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "up",
+                "down",
+                null
+              ]
+            },
+            "description": "Per listed video id, your rating of the track in that video"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "rating",
+          "myRatings"
         ]
       },
       "PointerTrace": {
@@ -19650,6 +19830,306 @@
         "responses": {
           "204": {
             "description": "Deleted"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}/rating": {
+      "put": {
+        "operationId": "setMediaRating",
+        "x-sdk": {
+          "resource": "media",
+          "method": "rate"
+        },
+        "summary": "Rate a music track",
+        "description": "Sets your thumbs up or down on an audio item, for one video that uses it (videoId) or in the library; null clears it. Tracks with low scores are picked less often for new videos' music, and not at all once they score -3 or lower while another track would do.",
+        "tags": [
+          "media"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateMusic"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicRating"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMediaRating",
+        "x-sdk": {
+          "resource": "media",
+          "method": "rating"
+        },
+        "summary": "A music track's rating",
+        "description": "Everyone's thumbs on an audio item, and yours for one video that uses it (videoId) or in the library.",
+        "tags": [
+          "media"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Your rating for this video"
+            },
+            "required": false,
+            "description": "Your rating for this video",
+            "name": "videoId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rating",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicRating"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}/videos": {
+      "get": {
+        "operationId": "listMediaVideos",
+        "x-sdk": {
+          "resource": "media",
+          "method": "videos"
+        },
+        "summary": "Videos that use an item",
+        "description": "The videos you can see whose versions use this item, newest first (at most 50), with your rating of the track in each.",
+        "tags": [
+          "media"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Videos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaVideos"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request",

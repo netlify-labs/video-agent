@@ -13,11 +13,14 @@ import {
   automationOverCap,
   master,
   measure,
+  musicBedOf,
   narrationOf,
+  planBedGain,
   planGain,
   videoPackets,
 } from '../../scripts/lib/mastering.js'
 import { which } from '../../scripts/lib/run-tools.js'
+import { MUSIC_LEVELS } from '../server/lib/music-levels.js'
 
 const ffmpeg = which('ffmpeg')
 const dir = mkdtempSync(join(tmpdir(), 'va-master-'))
@@ -182,6 +185,52 @@ describe.skipIf(!ffmpeg)('master (ffmpeg)', () => {
     expect(r.after?.truePeakDb).toBeLessThanOrEqual(MASTER.ceilingDbtp)
     expect(r.after?.integratedLufs ?? 0).toBeLessThan(MASTER.targetLufs - MASTER.toleranceLu)
     expect(r.warnings[0]).toMatch(/^peak_limited/)
+    expect(videoPackets(v)).toEqual(packets)
+  })
+})
+
+describe('the music-bed ceiling', () => {
+  const doc = (body: string) =>
+    `<!doctype html><html><body><div id="root" data-composition-id="x">${body}</div></body></html>`
+  const music = '<audio id="music" data-va-layer="music" src="assets/m.mp3" data-volume="1"></audio>'
+
+  it('applies to music with nothing over it: no voice, narration or clip sound', () => {
+    expect(musicBedOf(doc(music))).toBe(true)
+    expect(musicBedOf(doc(`${music}<audio id="sfx1" src="assets/sfx/c.mp3"></audio>`))).toBe(true)
+    expect(musicBedOf(doc(''))).toBe(false)
+    expect(
+      musicBedOf(doc(`${music}<div><audio id="v" data-va-voice="intro" src="a.wav"></audio></div>`)),
+    ).toBe(false)
+    expect(musicBedOf(doc(`${music}<video src="c.mp4" data-has-audio="true"></video>`))).toBe(false)
+  })
+
+  it('turns a mix louder than the ceiling down to the bed level, and never turns one up', () => {
+    expect(planBedGain({ integratedLufs: -14, truePeakDb: -3 })).toMatchObject({
+      status: 'mastered',
+      gainDb: MUSIC_LEVELS.bedLufs + 14,
+    })
+    expect(planBedGain({ integratedLufs: -19, truePeakDb: -4 })).toMatchObject({
+      status: 'within_target',
+      gainDb: 0,
+    })
+    expect(planBedGain({ integratedLufs: -30, truePeakDb: -12 })).toMatchObject({ status: 'within_target' })
+    // Quiet enough, but peaking over the ceiling: only the peak comes down.
+    expect(planBedGain({ integratedLufs: -19, truePeakDb: 0 })).toMatchObject({
+      status: 'mastered',
+      gainDb: -1.2,
+    })
+    expect(planBedGain({ integratedLufs: null, truePeakDb: -90 })).toMatchObject({ status: 'exempt' })
+  })
+})
+
+describe.skipIf(!ffmpeg)('the music-bed ceiling (ffmpeg)', () => {
+  it('brings a song-loud music-only render down to about the bed level', () => {
+    const v = mp4('bed', 'sine=frequency=440:sample_rate=48000,volume=14dB')
+    const packets = videoPackets(v)
+    const r = master(v, { speech: false, musicBed: true })
+    expect(r.status).toBe('mastered')
+    expect(Math.abs((r.after?.integratedLufs ?? 0) - MUSIC_LEVELS.bedLufs)).toBeLessThanOrEqual(1)
+    expect(r.warnings[0]).toMatch(/^music_bed:/)
     expect(videoPackets(v)).toEqual(packets)
   })
 })

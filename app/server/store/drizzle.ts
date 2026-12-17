@@ -945,6 +945,29 @@ function repoFor(db: Db): Repo {
       for (const r of rows) (out[r.mediaId] ??= []).push(r.jobId)
       return out
     },
+    setMusicRating: async (r) => {
+      const key = and(
+        eq(t.musicRatings.mediaId, r.mediaId),
+        eq(t.musicRatings.userId, r.userId),
+        eq(t.musicRatings.jobId, r.jobId),
+      )
+      if (r.value === 0) await db.delete(t.musicRatings).where(key)
+      else
+        await db
+          .insert(t.musicRatings)
+          .values({ mediaId: r.mediaId, userId: r.userId, jobId: r.jobId, value: r.value, updatedAt: r.at })
+          .onConflictDoUpdate({
+            target: [t.musicRatings.mediaId, t.musicRatings.userId, t.musicRatings.jobId],
+            set: { value: r.value, updatedAt: r.at },
+          })
+    },
+    musicRatings: async (ids) => {
+      if (ids.length === 0) return {}
+      const rows = await db.select().from(t.musicRatings).where(inArray(t.musicRatings.mediaId, ids))
+      const out: Record<string, (typeof rows)[number][]> = {}
+      for (const r of rows) (out[r.mediaId] ??= []).push(r)
+      return out
+    },
     listUnusedRecordings: async (q) => {
       const m = t.media
       const vm = t.versionMedia
@@ -1691,6 +1714,8 @@ function repoFor(db: Db): Repo {
         (select 1 from comment_reads i where i.user_id = ${into} and i.job_id = f.job_id)`)
       await db.execute(sql`delete from favorites f where user_id = ${from} and exists
         (select 1 from favorites i where i.user_id = ${into} and i.job_id = f.job_id)`)
+      await db.execute(sql`delete from music_ratings f where user_id = ${from} and exists
+        (select 1 from music_ratings i where i.user_id = ${into} and i.media_id = f.media_id and i.job_id = f.job_id)`)
       await db.execute(sql`delete from verdicts f where user_id = ${from} and exists
         (select 1 from verdicts i where i.user_id = ${into} and i.job_id = f.job_id and i.version_n = f.version_n)`)
       await db.execute(sql`delete from notification_reads where user_id = ${from} and exists
@@ -1728,6 +1753,7 @@ function repoFor(db: Db): Repo {
         ['ownership_transfers', 'to_user_id'],
         ['ownership_transfers', 'by_user_id'],
         ['verdicts', 'user_id'],
+        ['music_ratings', 'user_id'],
         ['user_webhooks', 'user_id'],
         ['oauth_requests', 'user_id'],
         ['oauth_grants', 'user_id'],

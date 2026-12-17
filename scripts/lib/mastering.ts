@@ -4,6 +4,9 @@
 // (the video packets are copied, and checked byte-identical by their framemd5). Peak first: the true peak stays at or
 // under -1 dBTP, and when the target loudness can't be reached under it the measured LUFS is kept with a warning.
 // Silent and speechless mixes are left alone. HTML volumes are never edited, so checkNarration's exact transform holds.
+// Music-only renders (a music layer, no voice, narration or clip sound) get a ceiling instead (planBedGain): a mix
+// louder than MUSIC_LEVELS.ceilingLufs is turned down to MUSIC_LEVELS.bedLufs, so background music never plays at
+// song loudness; a quieter one is left as it is.
 // Also the automation cap: HyperFrames silently keeps only the first 512 points of a lane (S12), so render-job fails
 // any lane over MAX_AUTOMATION_POINTS before rendering.
 import { spawnSync } from 'node:child_process'
@@ -11,6 +14,7 @@ import { renameSync, rmSync } from 'node:fs'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import type { Loudness, MasteringReport } from '../../app/server/domain/types.js'
 import { MAX_DUCK_POINTS, NARRATION_ID } from '../../app/server/lib/contract.js'
+import { MUSIC_LEVELS } from '../../app/server/lib/music-levels.js'
 import { ebur128 } from './narration-cleanup.js'
 import { StepError } from './run-tools.js'
 
@@ -82,6 +86,40 @@ export function narrationOf(html: string): { narrated: boolean; speech: boolean 
     return { narrated: true, speech: Array.isArray(spans) && spans.length > 0 }
   }
   return { narrated: false, speech: false }
+}
+
+/**
+ * Whether the composition's sound is background music with nothing over it: a music layer, and no voice-over, recorded
+ * narration or clip with its own sound. Those renders get the music-bed ceiling (planBedGain).
+ */
+export function musicBedOf(html: string): boolean {
+  let music = false
+  for (const e of elements(parse(html))) {
+    if (e.tagName === 'audio' && attr(e, 'data-va-layer') === 'music') music = true
+    if (e.tagName === 'audio' && attr(e, 'id') === NARRATION_ID) return false
+    if (e.tagName === 'audio' && (attr(e, 'data-va-voice') !== null || attr(e, 'data-va-audio') === 'voice'))
+      return false
+    if (attr(e, 'data-has-audio') === 'true') return false
+  }
+  return music
+}
+
+/**
+ * The gain for a music-only mix: none when it's silent or at most MUSIC_LEVELS.ceilingLufs with its peak under the
+ * ceiling; otherwise down to MUSIC_LEVELS.bedLufs (and under the true-peak ceiling). Never turns a mix up.
+ */
+export function planBedGain(before: Loudness): Omit<MasteringReport, 'after' | 'before'> {
+  const lufs = before.integratedLufs
+  if (lufs === null || lufs < MASTER.silentLufs) return { status: 'exempt', gainDb: 0, warnings: ['silent'] }
+  const room = MASTER.ceilingDbtp - MASTER.marginDb - before.truePeakDb
+  if (lufs <= MUSIC_LEVELS.ceilingLufs && before.truePeakDb <= MASTER.ceilingDbtp)
+    return { status: 'within_target', gainDb: 0, warnings: [] }
+  const gainDb = r2(Math.min(lufs > MUSIC_LEVELS.ceilingLufs ? MUSIC_LEVELS.bedLufs - lufs : 0, room))
+  return {
+    status: 'mastered',
+    gainDb,
+    warnings: [`music_bed: ${r2(lufs)} LUFS turned down toward ${MUSIC_LEVELS.bedLufs} LUFS`],
+  }
 }
 
 /** The decoded audio's integrated loudness and true peak. */
@@ -207,11 +245,11 @@ export function remuxAudioGain(
  */
 export function master(
   video: string,
-  o: { speech: boolean; ffmpeg?: string; ffprobe?: string },
+  o: { speech: boolean; musicBed?: boolean; ffmpeg?: string; ffprobe?: string },
 ): MasteringReport {
   const ffmpeg = o.ffmpeg ?? 'ffmpeg'
   const before = measure(video, ffmpeg)
-  const plan = planGain(before, o)
+  const plan = o.musicBed ? planBedGain(before) : planGain(before, o)
   if (plan.status !== 'mastered') return { ...plan, before, after: null }
   const tmp = `${video}.mastered.mp4`
   let gainDb = plan.gainDb

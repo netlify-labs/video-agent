@@ -130,9 +130,12 @@ describe('buildPrompt sound', () => {
     // The visual media list stays as it was, without the track.
     expect(p).toContain('<<<\n[{"file":"assets/media/med_1.png","kind":"image","caption":"Logo"}]\n>>>')
     expect(p).toContain('<audio id="music" data-va-layer="music" data-va-label="Music">')
-    expect(p).toContain('data-fade-in about 1 s, data-fade-out about 1.5 s')
-    expect(p).toContain('-14 LUFS integrated, true peak at or below -1 dBTP')
-    expect(p).toContain('normalize-audio --target=music --lufs=-14 --write')
+    // A background bed: a slow fade-in from silence and -20 LUFS on its own, never -14 (song loudness).
+    expect(p).toContain('data-fade-in="2.5", data-fade-out about 1.5 s')
+    expect(p).toContain('fades in from silence and never starts at full level')
+    expect(p).toContain('normalize-audio --target=music --lufs=-20 --write')
+    expect(p).not.toContain('--lufs=-14')
+    expect(p).toContain('render-job turns down any music-only mix louder than -18 LUFS')
     expect(p).toContain('Duck the music')
     expect(p).not.toContain('Sound effects')
     expect(p).not.toContain('"credits"')

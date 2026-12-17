@@ -52,7 +52,7 @@ export function remotionSoundLines(
     )
   }
   out.push(
-    "- Then run npx tsx scripts/engine.ts mix: it sets audio.music.volume from the track's measured loudness (about -14 LUFS, true peak at or below -1 dBTP). Say in your summary that the mix was measured, not heard.",
+    "- Then run npx tsx scripts/engine.ts mix: it sets audio.music.volume from the track's measured loudness (a background bed of about -20 LUFS, true peak at or below -1 dBTP), so the music never drowns the video. Say in your summary that the mix was measured, not heard.",
   )
   return out
 }

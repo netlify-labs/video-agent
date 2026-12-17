@@ -288,6 +288,16 @@ export function versionAudio(
   }
 }
 
+/** The library audio a version plays as its music: its first audio item (not narration), when it has sound. */
+export function musicOf(rows: VersionProvenanceRow[], v: Pick<VersionRow, 'n' | 'sound'>): string | null {
+  if ((v.sound ?? 'silent') === 'silent') return null
+  return (
+    rows
+      .filter((r) => r.versionN === v.n && r.kind === 'audio' && !r.narration)
+      .sort((a, b) => a.position - b.position)[0]?.mediaId ?? null
+  )
+}
+
 export function checkWebhook(principal: Principal, url: string | undefined) {
   if (url === undefined) return
   if (principal.kind !== 'apiKey') {
@@ -1212,6 +1222,7 @@ function versionDto(
   dests: { rows: DestinationPublicationRow[]; names: Map<string, string>; now: string } | null = null,
   parent: VersionRow | null = null,
   aspect: Aspect | null = null,
+  musicMediaId: string | null = null,
 ) {
   const mineV = verdicts.find((x) => x.versionN === v.n && x.userId === viewerId)
   // The look's name and version (looks plan §4.9), and a note when its current version wasn't made for this shape.
@@ -1330,6 +1341,8 @@ function versionDto(
         : null,
     // CC BY media it was made with: the library's provenance, plus Openverse files the run fetched (checked by finalize).
     credits,
+    // The library track playing as its music, so people can rate it (music-ratings.ts).
+    musicMediaId,
     publications: pubs
       .filter((p) => p.versionN === v.n)
       .map((p) => publicationDto(deps, p, o, credits, v.poster ?? null)),
@@ -1489,6 +1502,7 @@ async function buildVideoDto(
         dests,
         v.parentN !== null ? (versions.find((x) => x.n === v.parentN) ?? null) : null,
         job.aspect,
+        musicOf(provenance, v),
       )
     }),
   )
@@ -1635,6 +1649,14 @@ export async function listVideos(
     limit: limit + 1,
   })
   const page = rows.slice(0, limit)
+  return {
+    items: await videoPageDtos(deps, principal, page),
+    nextCursor: nextCursor(rows.length, limit, page),
+  }
+}
+
+/** The DTOs for a page of videos the principal can see, loading what they share (verdicts, comments, …) once. */
+export async function videoPageDtos(deps: Deps, principal: Principal, page: JobRow[]) {
   // Verdict counts for the whole page in one query.
   const ids = page.map((j) => j.id)
   const [verdicts, comments, favorites, pageRows] = await Promise.all([
@@ -1648,10 +1670,9 @@ export async function listVideos(
   const remixSources = new Map(
     await Promise.all(sourceIds.map(async (id) => [id, await deps.store.getJob(id)] as const)),
   )
-  const items = await Promise.all(
+  return Promise.all(
     page.map((j) => videoDto(repo, deps, j.id, principal, { verdicts, comments, favorites, remixSources })),
   )
-  return { items, nextCursor: nextCursor(rows.length, limit, page) }
 }
 
 /** Stars or unstars a video in your own library. Anyone who can see a video can star it; nobody else sees it. */

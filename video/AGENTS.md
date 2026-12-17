@@ -145,7 +145,9 @@ checks it, and `render-job` refuses a composition that declares the contract but
 Videos are silent unless the run's prompt says otherwise. When it asks for sound:
 
 - **Music** is one root layer:
-  `<audio id="music" data-va-layer="music" data-va-label="Music" src="assets/media/…" data-start="0" data-duration="<root duration>" data-track-index="2" data-volume="0.8" data-fade-in="1" data-fade-out="1.5"></audio>`.
+  `<audio id="music" data-va-layer="music" data-va-label="Music" src="assets/media/…" data-start="0" data-duration="<root duration>" data-track-index="2" data-volume="0.8" data-fade-in="2.5" data-fade-out="1.5"></audio>`.
+  It's a background bed, not the main event: it fades in from silence (at least 2 s; `scripts/check-contract.ts`
+  reports a shorter fade-in and `--fix` lengthens it) and never starts at full level.
   Every `<audio>` needs an `id` or it is left out of the mix. Use the track the prompt names (a library item in
   `assets/media/`, or the brand's music copied into `assets/audio/`). With neither, the prompt has you find one on
   Openverse with the helper, from the repo root:
@@ -167,8 +169,11 @@ Videos are silent unless the run's prompt says otherwise. When it asks for sound
   `assets/sfx/` and records its credit in `assets/music/credits.json` for you.
 - **Clips** in media slots stay `muted`. A clip whose own sound matters keeps it with `data-has-audio="true"`, and the
   music ducks under it.
-- **Mix** for the web: about −14 LUFS integrated, true peak at or below −1 dBTP.
-  `npx hyperframes normalize-audio --target=music --lufs=-14 --write`, then `npx hyperframes audio --range 0,<duration> --json`
+- **Mix**: music is a bed. With no voice, normalize it to about −20 LUFS
+  (`npx hyperframes normalize-audio --target=music --lufs=-20 --write`); under a voice-over, about −22 (the voice
+  carries the mix, and render-job masters a narrated one to −14). Never normalize the music alone to −14: that's song
+  loudness and drowns the video. render-job turns a music-only render louder than −18 LUFS down to −20. True peak at
+  or below −1 dBTP. Then `npx hyperframes audio --range 0,<duration> --json`
   to check levels and that hits land on their pictures. Duck music under any voice with a `volume` lane in
   `data-automation` (about 0.3 while someone speaks). Don't tween volume with GSAP. The media-use skill's
   `references/mixing.md` has every attribute.

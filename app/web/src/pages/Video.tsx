@@ -23,6 +23,7 @@ import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { useQueryClient } from '@tanstack/react-query'
 import { FavoriteButton } from '../components/FavoriteButton'
+import { VersionMusic } from '../components/MusicRating'
 import { RemixDialog, useCanRemix } from '../components/RemixDialog'
 import { useVideoTools } from '../webmcp/videoTools'
 import { RestyleDialog, canRestyle } from '../components/RestyleDialog'
@@ -1493,6 +1494,9 @@ export function VideoPage() {
               {v.output?.summary ?? v.prompt}
             </Text>
           </Card>
+          {v.status === 'ready' && v.musicMediaId ? (
+            <VersionMusic videoId={data.id} mediaId={v.musicMediaId} />
+          ) : null}
           <VersionCredits v={v} />
         </div>
       </div>

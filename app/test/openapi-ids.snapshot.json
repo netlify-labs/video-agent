@@ -706,6 +706,27 @@
       "method": "delete"
     }
   },
+  "PUT /api/v1/media/{id}/rating": {
+    "operationId": "setMediaRating",
+    "sdk": {
+      "resource": "media",
+      "method": "rate"
+    }
+  },
+  "GET /api/v1/media/{id}/rating": {
+    "operationId": "getMediaRating",
+    "sdk": {
+      "resource": "media",
+      "method": "rating"
+    }
+  },
+  "GET /api/v1/media/{id}/videos": {
+    "operationId": "listMediaVideos",
+    "sdk": {
+      "resource": "media",
+      "method": "videos"
+    }
+  },
   "PUT /api/v1/media/{id}/trace": {
     "operationId": "setMediaTrace",
     "sdk": {

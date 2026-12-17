@@ -1,10 +1,11 @@
 // `engine.ts mix` on Remotion (render-engines plan §5.6, Phase 2): sets the music layer's level from the source file's
-// measured loudness, so the bed lands near -14 LUFS with its true peak at or under -1 dBTP. No render, so nothing is
+// measured loudness, so the bed lands near MUSIC_LEVELS.bedLufs (-20 LUFS, a background level) with its true peak at or under -1 dBTP. No render, so nothing is
 // counted; only audio.music.volume in props.json changes.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MAX_VOLUME } from '../../../app/server/lib/contract.js'
+import { MUSIC_LEVELS } from '../../../app/server/lib/music-levels.js'
 import { MASTER, measure } from '../mastering.js'
 import { run } from '../run-tools.js'
 
@@ -25,7 +26,7 @@ export function musicVolume(
 ): Omit<MixReport, 'lufsSrc' | 'truePeakSrc'> {
   // A silent or unmeasurable track keeps unity gain: there's nothing to bring up.
   let volume =
-    lufsSrc === null || lufsSrc < MASTER.silentLufs ? 1 : 10 ** ((MASTER.targetLufs - lufsSrc) / 20)
+    lufsSrc === null || lufsSrc < MASTER.silentLufs ? 1 : 10 ** ((MUSIC_LEVELS.bedLufs - lufsSrc) / 20)
   let clamped = false
   if (volume > MAX_VOLUME) {
     volume = MAX_VOLUME

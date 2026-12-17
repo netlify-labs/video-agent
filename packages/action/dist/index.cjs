@@ -1018,6 +1018,34 @@ function resources(t) {
         },
         opts
       ),
+      /** Rate a music track (`setMediaRating`) */
+      rate: (id, input, opts) => t.call(
+        {
+          method: "PUT",
+          path: "/api/v1/media/{id}/rating",
+          pathParams: { id },
+          input,
+          query: [],
+          body: ["value", "videoId"],
+          features: [],
+          operationId: "setMediaRating"
+        },
+        opts
+      ),
+      /** A music track's rating (`getMediaRating`) */
+      rating: (id, input, opts) => t.call(
+        {
+          method: "GET",
+          path: "/api/v1/media/{id}/rating",
+          pathParams: { id },
+          input,
+          query: ["videoId"],
+          body: null,
+          features: [],
+          operationId: "getMediaRating"
+        },
+        opts
+      ),
       /** List a video's recordings (`listRecordings`) */
       recordings: (id, opts) => t.call(
         {
@@ -1054,6 +1082,17 @@ function resources(t) {
           body: ["title", "caption"],
           features: [],
           operationId: "updateMedia"
+        },
+        opts
+      ),
+      /** Videos that use an item (`listMediaVideos`) */
+      videos: (id, opts) => t.call(
+        {
+          method: "GET",
+          path: "/api/v1/media/{id}/videos",
+          pathParams: { id },
+          features: [],
+          operationId: "listMediaVideos"
         },
         opts
       )

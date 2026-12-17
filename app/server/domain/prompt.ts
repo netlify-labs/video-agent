@@ -11,6 +11,7 @@ import {
   type VideoSound,
   type Voiceover,
 } from './types.js'
+import { MUSIC_LEVELS } from '../lib/music-levels.js'
 import { scrubName } from '../lib/recording-trace.js'
 import {
   REMOTION_MEDIA_LINE,
@@ -502,8 +503,8 @@ function soundLines(
   if (music)
     out.push(
       voice
-        ? '- Music: one <audio id="music" data-va-layer="music" data-va-label="Music" data-va-duck="0.3"> layer on the root (data-start="0", data-duration = the root\'s, data-track-index 1 or higher, data-volume from 0 to 1, data-fade-in about 1 s, data-fade-out about 1.5 s), so it ends with the video, also after edits. data-va-duck makes it dip under the voice: npx tsx scripts/voice.ts sync writes that volume lane, so don\'t write one yourself.'
-        : '- Music: one <audio id="music" data-va-layer="music" data-va-label="Music"> layer on the root (data-start="0", data-duration = the root\'s, data-track-index 1 or higher, data-volume from 0 to 1, data-fade-in about 1 s, data-fade-out about 1.5 s), so it ends with the video, also after edits. Enter at a strong bar, not a quiet intro, and land the payoff on a strong beat (npx hyperframes beats).',
+        ? `- Music: one <audio id="music" data-va-layer="music" data-va-label="Music" data-va-duck="0.3"> layer on the root (data-start="0", data-duration = the root's, data-track-index 1 or higher, data-volume from 0 to 1, data-fade-in="${MUSIC_LEVELS.fadeInSec}", data-fade-out about 1.5 s), so it ends with the video, also after edits. It's a background bed: it fades in from silence and never starts at full level. data-va-duck makes it dip under the voice: npx tsx scripts/voice.ts sync writes that volume lane, so don't write one yourself.`
+        : `- Music: one <audio id="music" data-va-layer="music" data-va-label="Music"> layer on the root (data-start="0", data-duration = the root's, data-track-index 1 or higher, data-volume from 0 to 1, data-fade-in="${MUSIC_LEVELS.fadeInSec}", data-fade-out about 1.5 s), so it ends with the video, also after edits. It's a background bed under the picture, not the main event: it fades in from silence and never starts at full level. Land the payoff on a strong beat (npx hyperframes beats).`,
     )
   if (tracks.length) {
     out.push(
@@ -542,7 +543,9 @@ function soundLines(
     ? ' The music dips under the voice through data-va-duck; duck it under any <video data-has-audio="true"> the same way.'
     : ' Duck the music (a volume lane down to about 0.3) under any voice or <video data-has-audio="true">.'
   out.push(
-    `- Mix: about -14 LUFS integrated, true peak at or below -1 dBTP. ${music ? 'Set the music with npx hyperframes normalize-audio --target=music --lufs=-14 --write in video/, then check' : 'Check'} the whole mix with npx hyperframes audio --range 0,<duration> --json.${music ? duck : ''} Say in your summary that the mix was measured, not heard.`,
+    music
+      ? `- Mix: set the music with npx hyperframes normalize-audio --target=music --lufs=${voice ? MUSIC_LEVELS.underVoiceLufs : MUSIC_LEVELS.bedLufs} --write in video/ (a background bed${voice ? ' under the voice' : ''}, not -14: a track at -14 LUFS on its own is as loud as a song and drowns the video). True peak at or below -1 dBTP. ${voice ? 'The voice carries the mix; render-job masters the whole of it.' : `The whole mix stays around ${MUSIC_LEVELS.bedLufs} LUFS; render-job turns down any music-only mix louder than ${MUSIC_LEVELS.ceilingLufs} LUFS.`} Check it with npx hyperframes audio --range 0,<duration> --json.${duck} Say in your summary that the mix was measured, not heard.`
+      : '- Mix: about -14 LUFS integrated, true peak at or below -1 dBTP. Check the whole mix with npx hyperframes audio --range 0,<duration> --json. Say in your summary that the mix was measured, not heard.',
   )
   return out
 }

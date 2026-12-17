@@ -5,6 +5,9 @@
 // persisted on the attempt; the reconciler advances it every tick. A search that fails or finds nothing importable
 // moves on to the next words (the request's, then broad ones that fit its mood); when no Openverse track is chosen
 // within MUSIC_PICK_BUDGET_MS, or Openverse keeps failing, the best audio already in the team's library is used.
+// Ratings steer every step (music-ratings.ts): a liked library track that fits the mood is used before Openverse is
+// searched, low scores make a track less likely (and at BURIED_SCORE or below it's skipped while another would do),
+// and library picks are drawn at random, weighted by fit and score, so one track doesn't end up in every video.
 import type { Deps } from '../deps.js'
 import { contextMeta } from '../generated/context.js'
 import { ApiError } from '../lib/errors.js'
@@ -14,6 +17,7 @@ import type { Repo } from '../store/types.js'
 import { can, userPrincipal } from './policy.js'
 import { FAST_MODEL } from './gateway-models.js'
 import { getLook } from './looks.js'
+import { BURIED_SCORE, musicScores } from './music-ratings.js'
 import { snapshotMedia } from './media.js'
 import { importedTrack, searchRequest, type SearchPage } from './openverse.js'
 import { queueOpenverseJob } from './openverse-jobs.js'
@@ -191,18 +195,34 @@ const VOCALS = /\b(vocals?|singing|singer|lyrics|a ?cappella|choir|rap)\b/i
  * The best track to import: one the library can take, without vocals when there's a choice; among those at least
  * `seconds` long, CC0 before CC BY, else the longest. Openverse's order breaks ties.
  */
-export function chooseTrack(items: OpenverseTrack[], seconds: number): OpenverseTrack | null {
-  const usable = items.filter(
+export function chooseTrack(
+  items: OpenverseTrack[],
+  seconds: number,
+  /** Scores of tracks already imported, by Openverse id (music-ratings.ts): buried ones are skipped, liked ones first. */
+  scores: Record<string, number> = {},
+): OpenverseTrack | null {
+  const fits = items.filter(
     (t) => t.importable && (t.durationSec === null || t.durationSec <= LIMITS.audioSeconds),
   )
+  const alive = fits.filter((t) => (scores[t.id] ?? 0) > BURIED_SCORE)
+  const usable = alive.length ? alive : fits
   const plain = usable.filter((t) => !VOCALS.test([t.title, ...t.genres].join(' ')))
   const pool = plain.length ? plain : usable
   const long = pool.filter((t) => (t.durationSec ?? 0) >= seconds)
-  if (long.length) return long.find((t) => t.license === 'cc0') ?? long[0] ?? null
+  // Higher scores first (a stable sort keeps Openverse's order among equals), then CC0 before CC BY.
+  const byScore = (list: OpenverseTrack[]) =>
+    [...list].sort((a, b) => (scores[b.id] ?? 0) - (scores[a.id] ?? 0))
+  if (long.length) {
+    const ranked = byScore(long)
+    const top = scores[ranked[0]?.id ?? ''] ?? 0
+    const best = ranked.filter((t) => (scores[t.id] ?? 0) === top)
+    return best.find((t) => t.license === 'cc0') ?? best[0] ?? null
+  }
   const known = pool
     .filter((t) => t.durationSec !== null)
     .sort(
       (a, b) =>
+        (scores[b.id] ?? 0) - (scores[a.id] ?? 0) ||
         (b.durationSec ?? 0) - (a.durationSec ?? 0) ||
         Number(b.license === 'cc0') - Number(a.license === 'cc0'),
     )
@@ -262,21 +282,17 @@ const moodScore = (m: MediaRow, mood: string[]) => {
 
 /** How many library items a fallback looks through. */
 const LIBRARY_SCAN = 500
+/** How many of the best-ranked library tracks a pick draws from. */
+const LIBRARY_DRAW = 8
 
-/**
- * The best audio already in the team library, for when Openverse found nothing in time: ready, undeleted audio the
- * author can see (the library list's own rules). Openverse imports (licensed and creditable) first, then the best
- * mood match, then at least `seconds` long, then the most recently used or added. Null when there's none.
- */
-export async function libraryTrack(
-  deps: Deps,
-  version: VersionRow,
-  mood: string[],
-  seconds: number,
-): Promise<MediaRow | null> {
+/** The random numbers library picks draw with (tests replace it). */
+export const musicPickRandom = { next: () => Math.random() }
+
+/** Ready, undeleted audio the author can see (the library list's own rules), at most LIBRARY_SCAN items. */
+async function libraryAudio(deps: Deps, version: VersionRow): Promise<MediaRow[]> {
   const author = await deps.store.getUser(version.authorId)
-  if (!author || author.disabledAt) return null
-  if (!can(userPrincipal(author), 'video:read')) return null
+  if (!author || author.disabledAt) return []
+  if (!can(userPrincipal(author), 'video:read')) return []
   const items: MediaRow[] = []
   let before: { createdAt: string; id: string } | undefined
   while (items.length < LIBRARY_SCAN) {
@@ -288,6 +304,7 @@ export async function libraryTrack(
           m.kind === 'audio' &&
           m.status === 'ready' &&
           !m.deletedAt &&
+          !m.role &&
           (m.durationSec === null || m.durationSec <= LIMITS.audioSeconds),
       ),
     )
@@ -295,26 +312,115 @@ export async function libraryTrack(
     if (page.length < 100 || !last) break
     before = { createdAt: last.createdAt, id: last.id }
   }
-  if (!items.length) return null
-  // One number per item: licensed import, then mood words matched, then long enough.
-  const rank = (m: MediaRow) =>
-    Number(m.source === 'openverse' && (m.license === 'cc0' || m.license === 'by')) * 10_000 +
-    Math.min(moodScore(m, mood), 99) * 10 +
-    Number((m.durationSec ?? 0) >= seconds)
-  const ranked = items.map((m) => ({ m, r: rank(m) })).sort((a, b) => b.r - a.r)
-  // Among the best equals, the most recently used (in any video) or added.
-  const top = ranked.filter((x) => x.r === ranked[0]?.r).slice(0, 20)
-  const usage = await deps.store.mediaUsage(top.map((x) => x.m.id))
-  let best: { m: MediaRow; at: string } | null = null
-  for (const { m } of top) {
-    let at = m.createdAt
-    for (const jobId of usage[m.id] ?? []) {
-      const job = await deps.store.getJob(jobId)
-      if (job && !job.deletedAt && job.updatedAt > at) at = job.updatedAt
-    }
-    if (!best || at > best.at) best = { m, at }
+  return items
+}
+
+export interface LibraryCandidate {
+  m: MediaRow
+  /** Mood words its title, caption or file name matches. */
+  mood: number
+  /** Ups minus downs. */
+  score: number
+  /** Videos that use it. */
+  uses: number
+}
+
+/**
+ * How well a library track suits a pick, in points: two per mood word matched (up to five), one for covering the
+ * video, one for an Openverse import (licensed and credited), and one and a half per point of score (within ±6).
+ */
+export const libraryPoints = (c: LibraryCandidate, seconds: number) =>
+  Math.min(c.mood, 5) * 2 +
+  Number((c.m.durationSec ?? 0) >= seconds) +
+  Number(c.m.source === 'openverse' && (c.m.license === 'cc0' || c.m.license === 'by')) +
+  Math.max(-6, Math.min(6, c.score)) * 1.5
+
+/**
+ * One track drawn from the candidates: buried ones (score at or below BURIED_SCORE) only when nothing else is left,
+ * then among the LIBRARY_DRAW best by points, each weighted 2^(points − best) and divided by 1 + uses ÷ 4, so the best
+ * fit is likeliest, a track a point behind is half as likely, and a track already in many videos gives way to others.
+ */
+export function drawLibraryTrack(
+  candidates: LibraryCandidate[],
+  seconds: number,
+  random: () => number = musicPickRandom.next,
+): MediaRow | null {
+  const alive = candidates.filter((c) => c.score > BURIED_SCORE)
+  const pool = (alive.length ? alive : candidates)
+    .map((c) => ({ c, points: libraryPoints(c, seconds) }))
+    .sort((a, b) => b.points - a.points || b.c.m.createdAt.localeCompare(a.c.m.createdAt))
+    .slice(0, LIBRARY_DRAW)
+  const best = pool[0]?.points
+  if (best === undefined) return null
+  const weighted = pool.map((x) => ({ m: x.c.m, w: 2 ** (x.points - best) / (1 + x.c.uses / 4) }))
+  const total = weighted.reduce((t, x) => t + x.w, 0)
+  let r = random() * total
+  for (const x of weighted) {
+    r -= x.w
+    if (r < 0) return x.m
   }
-  return best?.m ?? null
+  return weighted.at(-1)?.m ?? null
+}
+
+/** The library's audio as candidates for a pick: each with its mood match, score and how many videos use it. */
+async function libraryCandidates(
+  deps: Deps,
+  version: VersionRow,
+  mood: string[],
+): Promise<LibraryCandidate[]> {
+  const items = await libraryAudio(deps, version)
+  if (!items.length) return []
+  const ids = items.map((m) => m.id)
+  const [scores, usage] = await Promise.all([musicScores(deps, ids), deps.store.mediaUsage(ids)])
+  return items.map((m) => ({
+    m,
+    mood: moodScore(m, mood),
+    score: scores[m.id] ?? 0,
+    uses: (usage[m.id] ?? []).length,
+  }))
+}
+
+/**
+ * The best audio already in the team library, for when Openverse found nothing in time: a weighted draw
+ * (drawLibraryTrack) over ready, undeleted audio the author can see. Null when there's none.
+ */
+export async function libraryTrack(
+  deps: Deps,
+  version: VersionRow,
+  mood: string[],
+  seconds: number,
+): Promise<MediaRow | null> {
+  return drawLibraryTrack(await libraryCandidates(deps, version, mood), seconds)
+}
+
+/**
+ * A track people liked (score 1 or more) that fits the mood (at least one mood word), drawn like libraryTrack: used
+ * before Openverse is searched, so the team's good tracks come first. Null when there's none.
+ */
+export async function likedLibraryTrack(
+  deps: Deps,
+  version: VersionRow,
+  mood: string[],
+  seconds: number,
+): Promise<MediaRow | null> {
+  const liked = (await libraryCandidates(deps, version, mood)).filter((c) => c.score >= 1 && c.mood >= 1)
+  return drawLibraryTrack(liked, seconds)
+}
+
+/** Scores of the search's tracks already in the library, by Openverse id. */
+async function openverseScores(deps: Deps, items: OpenverseTrack[]): Promise<Record<string, number>> {
+  if (!items.length) return {}
+  const rows = (
+    await deps.store.mediaBySource(
+      'openverse',
+      items.map((t) => t.id),
+    )
+  ).filter((m) => !m.deletedAt && m.sourceId)
+  const scores = await musicScores(
+    deps,
+    rows.map((m) => m.id),
+  )
+  return Object.fromEntries(rows.map((m) => [m.sourceId as string, scores[m.id] ?? 0]))
 }
 
 /** The pick with the fields added since it was first stored. */
@@ -378,6 +484,20 @@ export async function advanceMusicPick(deps: Deps, a: AttemptRow): Promise<Music
   for (let pass = 0; pass < 3 * MAX_QUERIES; pass++) {
     if (pick.status === 'searching') {
       if (!pick.query) pick = { ...pick, ...(await musicQuery(deps, version, seconds)) }
+      // Before the first search: a track the team liked that fits the mood.
+      if (!pick.searchJobId && !pick.tried?.length) {
+        const words = moodWords([pick.query ?? '', pick.fallbackQuery ?? ''].filter(Boolean), text, lookMood)
+        const liked = await likedLibraryTrack(deps, version, words, seconds)
+        if (liked) {
+          deps.log.info('music.liked_library', { attemptId: a.id, mediaId: liked.id })
+          return {
+            ...picked(pick, liked.id, deps.clock.now()),
+            source: 'library',
+            title: liked.sourceTitle ?? liked.title ?? liked.caption ?? liked.filename,
+            openverseId: liked.sourceId,
+          }
+        }
+      }
       if (!pick.searchJobId) {
         const tried = pick.tried ?? []
         const plan = queryPlan(
@@ -410,8 +530,8 @@ export async function advanceMusicPick(deps: Deps, a: AttemptRow): Promise<Music
       }
       const job = await deps.store.getOpenverseJob(pick.searchJobId ?? '')
       if (job && (job.status === 'queued' || job.status === 'running')) return pick
-      const track =
-        job?.status === 'done' ? chooseTrack((job.result as SearchPage | null)?.items ?? [], seconds) : null
+      const found = job?.status === 'done' ? ((job.result as SearchPage | null)?.items ?? []) : null
+      const track = found ? chooseTrack(found, seconds, await openverseScores(deps, found)) : null
       if (!track) {
         pick = { ...settle(pick, job?.status === 'done' ? 'empty' : 'failed'), searchJobId: null }
         deps.log.info('music.search_missed', {

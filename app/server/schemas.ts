@@ -650,6 +650,10 @@ export const VersionSchema = z
       .describe(
         'Signed URLs for the poster and preview GIF, once the version has files (30 to 60 minutes; 5 to 10 for private videos). Use links for a fresh one.',
       ),
+    musicMediaId: z.string().nullable().openapi({
+      description:
+        'The library audio item playing as its music (rate it with PUT /api/v1/media/{id}/rating); null without one',
+    }),
     credits: z.array(CreditSchema).openapi({
       description:
         'CC BY media this version was made with (Openverse music from the library, or fetched by the run itself): show the credit wherever the video is shown',
@@ -1287,6 +1291,34 @@ export const RecordingSchema = z
     }),
   })
   .openapi('Recording')
+// The shape, unregistered, so a nullable use doesn't make the registered MusicRating itself nullable.
+const musicRating = z.object({
+  up: z.number().int(),
+  down: z.number().int(),
+  score: z.number().int().openapi({
+    description: 'Ups minus downs. Low scores make the server pick the track less often for new videos.',
+  }),
+  mine: z.enum(['up', 'down']).nullable().openapi({ description: 'Your rating (for the video asked about)' }),
+})
+export const MusicRatingSchema = musicRating.openapi('MusicRating')
+export const RateMusicSchema = z
+  .object({
+    value: z.enum(['up', 'down']).nullable().openapi({ description: 'Thumbs up or down; null clears yours' }),
+    videoId: z.string().nullable().optional().openapi({
+      description: 'The video you heard it in (it must use the track); leave out to rate it in the library',
+    }),
+  })
+  .openapi('RateMusic')
+export const MediaVideosSchema = z
+  .object({
+    items: z.array(VideoSchema).openapi({ description: 'Newest first, at most 50' }),
+    total: z.number().int().openapi({ description: 'Every video you can see that uses it' }),
+    rating: musicRating.nullable().openapi({ description: 'For audio: its rating in the library' }),
+    myRatings: z
+      .record(z.string(), z.enum(['up', 'down']).nullable())
+      .openapi({ description: 'Per listed video id, your rating of the track in that video' }),
+  })
+  .openapi('MediaVideos')
 export const MediaSchema = z
   .object({
     id: z.string(),
@@ -1310,6 +1342,9 @@ export const MediaSchema = z
     uploader: z.object({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() }),
     createdAt: z.string(),
     usedIn: z.number().int().openapi({ description: 'Videos you can see that use it' }),
+    rating: musicRating.nullable().openapi({
+      description: 'For audio: thumbs up and down from everyone, and yours in the library; null otherwise',
+    }),
     urls: z
       .object({ file: z.string(), original: z.string(), poster: z.string().nullable() })
       .nullable()

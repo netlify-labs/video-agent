@@ -2,6 +2,7 @@
 // search_music) so people reuse tracks they have, instantly, without asking Openverse.
 import type { Deps } from '../deps.js'
 import { mediaDto } from './media.js'
+import { ratingSummaries } from './music-ratings.js'
 import { assertCan, type Principal } from './policy.js'
 import type { MediaRow } from './types.js'
 
@@ -61,5 +62,10 @@ export async function libraryMatches(deps: Deps, p: Principal, q: string, limit 
     )
     .slice(0, Math.min(Math.max(limit, 1), 20))
   const usage = await deps.store.mediaUsage(ranked.map((x) => x.m.id))
-  return Promise.all(ranked.map((x) => mediaDto(deps, p, x.m, usage)))
+  const ratings = await ratingSummaries(
+    deps,
+    p,
+    ranked.map((x) => x.m),
+  )
+  return Promise.all(ranked.map((x) => mediaDto(deps, p, x.m, usage, ratings)))
 }

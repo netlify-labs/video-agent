@@ -35,6 +35,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { fetchClient } from '../api/client'
 import type { paths } from '../api/schema'
 import { duration, relativeTime, showError } from './bits'
+import { MusicThumbs, UsedInButton } from './MusicRating'
 
 type Media = paths['/api/v1/media/{id}']['get']['responses'][200]['content']['application/json']
 export type MediaSort = 'newest' | 'oldest' | 'name'
@@ -335,14 +336,26 @@ export function MediaTable(props: {
                     {m.uploader.name ?? m.uploader.email?.split('@')[0]}
                   </Text>
                 </Table.Td>
-                <Table.Td visibleFrom="md">
-                  <Text size="sm" c="var(--va-muted)" className="num" data-testid={`used-${m.id}`}>
-                    {m.recording
-                      ? recordingUse(m.recording)
-                      : m.usedIn
-                        ? `${m.usedIn} video${m.usedIn === 1 ? '' : 's'}`
-                        : '—'}
-                  </Text>
+                <Table.Td
+                  visibleFrom="md"
+                  onClick={(e) => {
+                    // The count and the thumbs are their own buttons, not a click on the row (the picker's select).
+                    e.stopPropagation()
+                  }}
+                >
+                  {m.recording ? (
+                    <Text size="sm" c="var(--va-muted)" className="num" data-testid={`used-${m.id}`}>
+                      {recordingUse(m.recording)}
+                    </Text>
+                  ) : (
+                    <UsedInButton
+                      m={m}
+                      label={m.usedIn ? `${m.usedIn} video${m.usedIn === 1 ? '' : 's'}` : '—'}
+                    />
+                  )}
+                  {m.rating && m.status === 'ready' && !m.role ? (
+                    <MusicThumbs mediaId={m.id} rating={m.rating} size="xs" />
+                  ) : null}
                 </Table.Td>
                 {props.actions ? (
                   <Table.Td

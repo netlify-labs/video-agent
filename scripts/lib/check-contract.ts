@@ -2,13 +2,25 @@
 // Checks video/ against editing contract v1 (plan v2 §8). With --fix it first rewrites what it can:
 //   - no scope: the music's ducking lane (data-va-duck) under the voices and the narration's speech, which a run with
 //     locked narration can't edit by hand (plan 2026-11-02 §6.4);
+//   - no scope: the music layer's fade-in, raised to MUSIC_LEVELS.fadeInSec when it's shorter than minFadeInSec (music
+//     that starts at full level is too loud; without --fix that's a violation);
 //   - a scoped revision (redo a scene, docs/plans/2026-11-04-regenerate-beat.md §4.9): the splice, which re-lays the
 //     scenes and puts back everything outside the scope, saying what it put back.
 // With a recorded narration bus in video/ the composition must also last as long as the bus. With recording scenes, the
 // recording check runs too (scripts/lib/recording-inputs.ts).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { applyDucking, load, NARRATION_SRC, save, validate, type Summary } from '../../app/server/lib/contract.js'
+import {
+  applyDucking,
+  attr,
+  load,
+  NARRATION_SRC,
+  save,
+  validate,
+  walk,
+  type Summary,
+} from '../../app/server/lib/contract.js'
+import { MUSIC_LEVELS } from '../../app/server/lib/music-levels.js'
 import { readPcm16 } from '../../app/server/lib/narration-cleanup.js'
 import { FROZEN_DIR } from '../../app/server/lib/revoice.js'
 import { isEngineId } from '../../app/server/domain/engines.js'
@@ -113,6 +125,12 @@ export function checkContract(root: string, opts: { fix: boolean }): CheckResult
       html = ducked
       lines.push("Rewrote the music's ducking lane.")
     }
+    const faded = raiseMusicFadeIn(html)
+    if (faded !== html) {
+      writeFileSync(indexPath, faded)
+      html = faded
+      lines.push(`Gave the music a ${MUSIC_LEVELS.fadeInSec} s fade-in so it doesn't start at full level.`)
+    }
   }
   let summary: Summary | undefined
   if (existsSync(summaryPath)) {
@@ -130,6 +148,11 @@ export function checkContract(root: string, opts: { fix: boolean }): CheckResult
     return { lines: [...lines, `video/${NARRATION_SRC} isn't a 24 kHz PCM16 WAV.`], code: 1 }
   }
   const violations = validate(html, summary, busSamples === null ? {} : { narration: { busSamples } })
+  // Not part of the contract (older videos and editor changes keep their fades): a run's own music starts softly.
+  if (!scope && shortMusicFadeIn(html))
+    violations.push(
+      `The music starts too loud: give the music layer data-fade-in="${MUSIC_LEVELS.fadeInSec}" (at least ${MUSIC_LEVELS.minFadeInSec} s), or run with --fix.`,
+    )
   // Recording scenes: what their slots name (data files, locked hidden areas, holds), on every invocation.
   if (hasRecording(html))
     for (const p of checkRecordingScenes(root, html))
@@ -137,4 +160,35 @@ export function checkContract(root: string, opts: { fix: boolean }): CheckResult
   if (violations.length) return { lines: [...lines, ...violations.map((v) => `- ${v}`)], code: 1 }
   lines.push(scope ? `Contract v1: OK (scope: ${scope.beats.join(', ')})` : 'Contract v1: OK')
   return { lines, code: 0 }
+}
+
+/** The music layer (root child with data-va-layer="music") when its fade-in is missing or under minFadeInSec. */
+function musicLayers(html: string) {
+  let d: ReturnType<typeof load>
+  try {
+    d = load(html)
+  } catch {
+    return null
+  }
+  const short = [...walk(d.root)].filter(
+    (e) =>
+      e.tagName === 'audio' &&
+      attr(e, 'data-va-layer') === 'music' &&
+      attr(e, 'data-va-muted') === null &&
+      !(Number(attr(e, 'data-fade-in') ?? 0) >= MUSIC_LEVELS.minFadeInSec),
+  )
+  return { d, short }
+}
+
+export const shortMusicFadeIn = (html: string) => (musicLayers(html)?.short.length ?? 0) > 0
+
+/** The composition with every short music fade-in raised to MUSIC_LEVELS.fadeInSec (unchanged when none is short). */
+export function raiseMusicFadeIn(html: string): string {
+  const m = musicLayers(html)
+  if (!m?.short.length) return html
+  for (const e of m.short) {
+    e.attrs = e.attrs.filter((a) => a.name !== 'data-fade-in')
+    e.attrs.push({ name: 'data-fade-in', value: String(MUSIC_LEVELS.fadeInSec) })
+  }
+  return save(m.d)
 }

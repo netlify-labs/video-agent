@@ -89,6 +89,7 @@ import {
   updateMedia,
   uploadMedia,
 } from './domain/media.js'
+import { getMusicRating, mediaVideos, rateMusic } from './domain/music-ratings.js'
 import { deleteUnusedRecordings } from './domain/recording-retention.js'
 import { discardEdit, editPreviewLink, getEdit, openEdit, renderEdit, saveEdit } from './domain/edits.js'
 import {
@@ -2648,6 +2649,66 @@ export function createApp(deps: Deps, opts: AppOptions) {
       responses: { 204: { description: 'Deleted' }, ...errors },
     }),
     async (c) => noContent(c, deleteMedia(deps, c.get('principal'), c.req.valid('param').id)),
+  )
+  // Thumbs up or down on a music track (in the library, or for one video that uses it), and the videos that use an
+  // item ("Used in N videos").
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/v1/media/{id}/rating',
+      operationId: 'setMediaRating',
+      'x-sdk': { resource: 'media', method: 'rate' },
+      summary: 'Rate a music track',
+      description:
+        "Sets your thumbs up or down on an audio item, for one video that uses it (videoId) or in the library; null clears it. Tracks with low scores are picked less often for new videos' music, and not at all once they score -3 or lower while another track would do.",
+      tags: ['media'],
+      security,
+      request: { params: IdParam, body: jsonBody(s.RateMusicSchema) },
+      responses: { 200: json(s.MusicRatingSchema, 'Rated'), ...errors },
+    }),
+    async (c) =>
+      c.json(await rateMusic(deps, c.get('principal'), c.req.valid('param').id, c.req.valid('json')), 200),
+  )
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/media/{id}/rating',
+      operationId: 'getMediaRating',
+      'x-sdk': { resource: 'media', method: 'rating' },
+      summary: "A music track's rating",
+      description:
+        "Everyone's thumbs on an audio item, and yours for one video that uses it (videoId) or in the library.",
+      tags: ['media'],
+      security,
+      request: {
+        params: IdParam,
+        query: z.object({
+          videoId: z.string().optional().openapi({ description: 'Your rating for this video' }),
+        }),
+      },
+      responses: { 200: json(s.MusicRatingSchema, 'Rating'), ...errors },
+    }),
+    async (c) =>
+      c.json(
+        await getMusicRating(deps, c.get('principal'), c.req.valid('param').id, c.req.valid('query').videoId),
+        200,
+      ),
+  )
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/v1/media/{id}/videos',
+      operationId: 'listMediaVideos',
+      'x-sdk': { resource: 'media', method: 'videos' },
+      summary: 'Videos that use an item',
+      description:
+        'The videos you can see whose versions use this item, newest first (at most 50), with your rating of the track in each.',
+      tags: ['media'],
+      security,
+      request: { params: IdParam },
+      responses: { 200: json(s.MediaVideosSchema, 'Videos'), ...errors },
+    }),
+    async (c) => c.json(await mediaVideos(deps, c.get('principal'), c.req.valid('param').id), 200),
   )
   // A screen recording's pointer trace (screen-recording plan §4.7): set or replaced by its uploader until a version
   // uses the recording, then frozen; read back (normalized) by its uploader and admins only.

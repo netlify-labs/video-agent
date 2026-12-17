@@ -463,6 +463,44 @@ export function resources(t: Transport) {
           },
           opts,
         ),
+      /** Rate a music track (`setMediaRating`) */
+      rate: (
+        id: string | number,
+        input: Input<'/api/v1/media/{id}/rating', 'put'>,
+        opts?: CallOptions,
+      ): Promise<Ok<'/api/v1/media/{id}/rating', 'put'>> =>
+        t.call<Ok<'/api/v1/media/{id}/rating', 'put'>>(
+          {
+            method: 'PUT',
+            path: '/api/v1/media/{id}/rating',
+            pathParams: { id },
+            input,
+            query: [],
+            body: ['value', 'videoId'],
+            features: [],
+            operationId: 'setMediaRating',
+          },
+          opts,
+        ),
+      /** A music track's rating (`getMediaRating`) */
+      rating: (
+        id: string | number,
+        input?: Input<'/api/v1/media/{id}/rating', 'get'>,
+        opts?: CallOptions,
+      ): Promise<Ok<'/api/v1/media/{id}/rating', 'get'>> =>
+        t.call<Ok<'/api/v1/media/{id}/rating', 'get'>>(
+          {
+            method: 'GET',
+            path: '/api/v1/media/{id}/rating',
+            pathParams: { id },
+            input,
+            query: ['videoId'],
+            body: null,
+            features: [],
+            operationId: 'getMediaRating',
+          },
+          opts,
+        ),
       /** List a video's recordings (`listRecordings`) */
       recordings: (
         id: string | number,
@@ -513,6 +551,18 @@ export function resources(t: Transport) {
             body: ['title', 'caption'],
             features: [],
             operationId: 'updateMedia',
+          },
+          opts,
+        ),
+      /** Videos that use an item (`listMediaVideos`) */
+      videos: (id: string | number, opts?: CallOptions): Promise<Ok<'/api/v1/media/{id}/videos', 'get'>> =>
+        t.call<Ok<'/api/v1/media/{id}/videos', 'get'>>(
+          {
+            method: 'GET',
+            path: '/api/v1/media/{id}/videos',
+            pathParams: { id },
+            features: [],
+            operationId: 'listMediaVideos',
           },
           opts,
         ),

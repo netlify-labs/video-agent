@@ -37,6 +37,7 @@ import {
   MAX_AUTOMATION_POINTS,
   automationOverCap,
   master,
+  musicBedOf,
   narrationOf,
 } from './lib/mastering.js'
 import { captionsForRender } from './lib/narration-captions.js'
@@ -346,14 +347,16 @@ async function main() {
     composed: wantsAudio,
   })
 
-  // Narrated renders only (plan 2026-11-02 §6.3 step 7): one master gain on the final mix, audio re-encoded, video
-  // packets copied. Every other video keeps the sound HyperFrames rendered.
+  // Narrated renders (plan 2026-11-02 §6.3 step 7): one master gain on the final mix, audio re-encoded, video
+  // packets copied. Music-only renders: turned down to a background level when they come out too loud
+  // (MUSIC_LEVELS.ceilingLufs). Every other video keeps the sound HyperFrames rendered.
   const narration = narrationOf(indexHtml)
+  const musicBed = !narration.narrated && musicBedOf(indexHtml)
   let mastering: MasteringReport | undefined
-  if (narration.narrated && audioCodecs.length) {
+  if ((narration.narrated || musicBed) && audioCodecs.length) {
     const t = Date.now()
-    mastering = master(video, { speech: narration.speech })
-    log('mastering', { ms: Date.now() - t, ...mastering })
+    mastering = master(video, { speech: narration.speech, musicBed })
+    log('mastering', { ms: Date.now() - t, musicBed, ...mastering })
   }
 
   const posterAt = posterTime(durationSec)

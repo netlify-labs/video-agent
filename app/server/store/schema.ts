@@ -450,6 +450,23 @@ export const mediaRefs = pgTable(
   ],
 )
 
+// Thumbs up or down on a music track (an audio library item), one per person per video they heard it in; videoId is
+// '' for a rating from the media library itself. A track's score (ups minus downs) steers the server's music picks.
+export const musicRatings = pgTable(
+  'music_ratings',
+  {
+    mediaId: text('media_id').notNull(),
+    userId: text('user_id').notNull(),
+    jobId: text('job_id').notNull().default(''),
+    value: integer('value').notNull(),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mediaId, t.userId, t.jobId] }),
+    index('music_ratings_user_idx').on(t.userId),
+  ],
+)
+
 // One person at a time works on a video's narration (plan 2026-11-02 §6.1): a soft lock kept by heartbeats, free
 // once the heartbeat is two minutes old.
 export const narrationLocks = pgTable('narration_locks', {

@@ -48,7 +48,7 @@ import type {
   DestinationConnectionRow,
   DestinationPublicationRow,
 } from '../domain/types.js'
-import type { JobQuery, Repo, Store } from './types.js'
+import type { JobQuery, MusicRatingRow, Repo, Store } from './types.js'
 import { searchWords } from '../lib/search.js'
 import { isTakeRole } from '../domain/media-roles.js'
 import { ApiError } from '../lib/errors.js'
@@ -76,6 +76,8 @@ interface State {
   commentReads: Map<string, string>
   /** `${userId}/${jobId}` → starred at. */
   favorites: Map<string, string>
+  /** `${mediaId}/${userId}/${jobId}` → the rating. */
+  musicRatings: Map<string, MusicRatingRow>
   versionComments: VersionCommentRow[]
   checkpoints: Map<string, CheckpointRow>
   edits: Map<string, EditRow>
@@ -125,6 +127,7 @@ const empty = (): State => ({
   notificationReads: new Map(),
   commentReads: new Map(),
   favorites: new Map(),
+  musicRatings: new Map(),
   versionComments: [],
   checkpoints: new Map(),
   edits: new Map(),
@@ -695,6 +698,24 @@ export function createMemoryStore(): Store & { reset(): void; dump(): State } {
           out[r.mediaId]?.push(r.jobId)
       return out
     },
+    setMusicRating: async (r) => {
+      const k = `${r.mediaId}/${r.userId}/${r.jobId}`
+      if (r.value === 0) state.musicRatings.delete(k)
+      else
+        state.musicRatings.set(k, {
+          mediaId: r.mediaId,
+          userId: r.userId,
+          jobId: r.jobId,
+          value: r.value,
+          updatedAt: r.at,
+        })
+    },
+    musicRatings: async (ids) => {
+      const out: Record<string, MusicRatingRow[]> = {}
+      for (const r of state.musicRatings.values())
+        if (ids.includes(r.mediaId)) (out[r.mediaId] ??= []).push({ ...r })
+      return out
+    },
     listUnusedRecordings: async (q) =>
       [...state.media.values()]
         .filter(
@@ -1167,6 +1188,12 @@ export function createMemoryStore(): Store & { reset(): void; dump(): State } {
         state.commentReads.delete(k)
         const nk = `${into}/${k.slice(from.length + 1)}`
         if (!state.commentReads.has(nk)) state.commentReads.set(nk, at)
+      }
+      for (const [k, r] of [...state.musicRatings]) {
+        if (r.userId !== from) continue
+        state.musicRatings.delete(k)
+        const nk = `${r.mediaId}/${into}/${r.jobId}`
+        if (!state.musicRatings.has(nk)) state.musicRatings.set(nk, { ...r, userId: into })
       }
       for (const [k, at] of [...state.favorites]) {
         if (!k.startsWith(`${from}/`)) continue

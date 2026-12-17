@@ -1287,6 +1287,41 @@ export function installMock() {
       const speech = mockSpeech.get(extra[1])
       return speech ? json(speech) : fail(404, 'not_found', 'No speech spans for this recording yet.')
     }
+    // Music ratings and the videos that use an item (app/server/domain/music-ratings.ts).
+    const mr = /^\/api\/v1\/media\/([^/]+)\/(rating|videos)$/.exec(p)
+    if (mr?.[1] || /^\/api\/v1\/media\/med_libpiano$/.test(p)) seedLibraryMusic()
+    if (mr?.[1]) {
+      const m = mockMedia.find((x) => x.id === mr[1])
+      if (!m) return fail(404, 'not_found', 'Media not found.')
+      const summary = (videoId: string) => {
+        const rows = [...mockRatings].filter(([k]) => k.startsWith(`${m.id}/`))
+        const up = rows.filter(([, v]) => v === 'up').length + (m.id === 'med_libpiano' ? 2 : 0)
+        const down = rows.filter(([, v]) => v === 'down').length
+        return { up, down, score: up - down, mine: mockRatings.get(`${m.id}/${videoId}`) ?? null }
+      }
+      if (mr[2] === 'videos') {
+        const items = manyVideos(videos)
+          .filter((v) => v.versions.some((x) => x.status === 'ready'))
+          .slice(0, m.usedIn)
+        return json({
+          items,
+          total: items.length,
+          rating: m.kind === 'audio' ? summary('') : null,
+          myRatings: Object.fromEntries(items.map((v) => [v.id, summary(v.id).mine])),
+        })
+      }
+      if (m.kind !== 'audio') return fail(400, 'invalid_request', 'Only audio tracks can be rated.')
+      const videoId = method === 'PUT' ? '' : (url.searchParams.get('videoId') ?? '')
+      if (method === 'PUT') {
+        const b = (await readBody(init, input)) as { value: 'up' | 'down' | null; videoId?: string | null }
+        const k = `${m.id}/${b.videoId ?? ''}`
+        if (b.value) mockRatings.set(k, b.value)
+        else mockRatings.delete(k)
+        m.rating = summary('')
+        return json(summary(b.videoId ?? ''))
+      }
+      return json(summary(videoId))
+    }
     const mm = /^\/api\/v1\/media\/([^/]+)$/.exec(p)
     if (mm?.[1]) {
       const i = mockMedia.findIndex((m) => m.id === mm[1])
@@ -2317,6 +2352,8 @@ function newMockEdit(videoId: string, baseN: number) {
 
 type MockMedia = paths['/api/v1/media/{id}']['get']['responses'][200]['content']['application/json']
 const mockMedia: MockMedia[] = []
+/** `${mediaId}/${videoId}` ('' for the library) → this person's thumbs. */
+const mockRatings = new Map<string, 'up' | 'down'>()
 const mockUploads = new Map<
   string,
   {
@@ -2383,6 +2420,7 @@ function mockItem(filename: string, kind: MockKind, bytes: number): MockMedia {
     uploader: people.sam,
     createdAt: new Date().toISOString(),
     usedIn: 0,
+    rating: kind === 'audio' ? { up: 0, down: 0, score: 0, mine: null } : null,
     urls: {
       file: kind === 'audio' ? '/tone.mp3' : '/teaser-v2.jpg',
       original: kind === 'audio' ? '/tone.mp3' : '/teaser-v2.jpg',
@@ -2462,6 +2500,8 @@ function seedLibraryMusic() {
   }
   const m = { ...mockItem('Quiet Piano Morning - Ada Keys.mp3', 'audio', 2_100_000), id: 'med_libpiano' }
   m.caption = 'Calm piano bed'
+  m.usedIn = 3
+  m.rating = { up: 2, down: 0, score: 2, mine: null }
   m.source = {
     name: 'openverse',
     id: '00000009-0000-4000-8000-000000000009',

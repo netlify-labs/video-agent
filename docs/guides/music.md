@@ -48,11 +48,26 @@ Openverse API.
   suit the request's mood; each is listed in the pick's `tried`. These searches don't retry, since a query Openverse
   times out on usually keeps timing out. When no Openverse track is chosen within 5 minutes, every search is spent or
   three fail in a row, the server uses the best audio already in the team library instead (ready items only, the
-  ones everyone in the team sees): Openverse imports first, since they're licensed and credited, then titles and
-  captions that match the mood, then tracks long enough for the video, then the most recently used or added. The pick
+  ones everyone in the team sees), drawn at random among the best fits: titles, notes and file names that match the
+  mood, tracks long enough for the video, Openverse imports (a small edge, since they're licensed and credited) and
+  ratings (below) all count. Uploads are picked as readily as imports. The pick
   shows `source: "library"` and the video page "Music: _title_ (from your library)". Only an empty library (no audio
   at all) starts the run without a track, and it finds music itself (below). Revisions inherit the track; a version
   can be cancelled while it's finding music.
+- **Ratings.** Every audio item in the library has thumbs up and down (the Media page's **Used in** column), and a
+  ready version whose music is a library track shows **How's the music?** with the track, a player and thumbs for
+  that video. One rating per person per video (and one in the library); pressing your thumb again clears it
+  (`PUT /api/v1/media/{id}/rating` with `value` `up`, `down` or `null` and an optional `videoId`). A track's score is
+  ups minus downs, and it steers the server's picks: a liked track (score 1 or more) whose title, notes or file name
+  match the request's mood is used before Openverse is searched; library fallbacks are drawn at random among the 8
+  best fits, weighted by mood match, length, score and how many videos already use the track, so one track doesn't
+  end up in every video; a track at -3 or lower isn't picked while any other track would do, and an Openverse search
+  skips it too. **Used in N videos** opens the videos that use an item (`GET /api/v1/media/{id}/videos`), each with
+  its poster, a player and thumbs for that video.
+- **Levels.** Music is a background bed: runs normalize it to about -20 LUFS on its own (-22 under a voice-over)
+  with a 2.5 s fade-in from silence, never to -14 (song loudness). The run's contract check reports a music fade-in
+  under 2 s (`--fix` lengthens it), and render-job turns any music-only render louder than -18 LUFS down to -20.
+  Videos with a voice-over are mastered to -14 LUFS as before.
 - **Starter music.** To give that fallback something to use, seed the library with tracks across moods
   (upbeat, ambient, corporate, cinematic, acoustic, playful, inspiring, lofi). It's optional and not part of
   `npm run setup`:

@@ -5,7 +5,12 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { checkContract, fixFlag } from '../../scripts/lib/check-contract.js'
+import {
+  checkContract,
+  fixFlag,
+  raiseMusicFadeIn,
+  shortMusicFadeIn,
+} from '../../scripts/lib/check-contract.js'
 import { applyDucking, attr, editText, load, save, walk, type Doc } from '../server/lib/contract.js'
 import { spliceBytes, spliceScoped } from '../server/lib/scope.js'
 
@@ -157,9 +162,27 @@ describe('check-contract without a scope', () => {
     const ducked = save(d)
     expect(r.lines).toEqual([
       ...(ducked !== stale ? ["Rewrote the music's ducking lane."] : []),
+      // The fixture's music fades in over 1 s, too short for a run's own music.
+      "Gave the music a 2.5 s fade-in so it doesn't start at full level.",
       'Contract v1: OK',
     ])
-    expect(readFileSync(join(root, 'video/index.html'), 'utf8')).toBe(ducked)
+    expect(readFileSync(join(root, 'video/index.html'), 'utf8')).toBe(raiseMusicFadeIn(ducked))
+  })
+
+  it('reports music that starts at full level without --fix, and accepts a fade-in of 2 s or more', () => {
+    const short = workspace(music, { scope: false })
+    const r = checkContract(short, { fix: false })
+    expect(r.code).toBe(1)
+    expect(r.lines).toContain(
+      '- The music starts too loud: give the music layer data-fade-in="2.5" (at least 2 s), or run with --fix.',
+    )
+    expect(readFileSync(join(short, 'video/index.html'), 'utf8')).toBe(music)
+    const faded = edit((d) => {
+      const m = [...walk(d.root)].find((e) => attr(e, 'data-va-layer') === 'music')!
+      m.attrs = m.attrs.map((a) => (a.name === 'data-fade-in' ? { ...a, value: '2' } : a))
+    })
+    expect(shortMusicFadeIn(faded)).toBe(false)
+    expect(raiseMusicFadeIn(faded)).toBe(faded)
   })
 
   it('takes --fix and its old name --duck', () => {

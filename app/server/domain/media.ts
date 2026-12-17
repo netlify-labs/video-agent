@@ -14,6 +14,7 @@ import { NO_PROVENANCE, type MediaProvenance, type MediaRow, type VersionMediaRo
 import { licenseLabel, safeUrl } from './credits.js'
 import { canReadMedia, isTake, readableMedia, recordingDto } from './takes.js'
 import { isLibraryPick } from './media-roles.js'
+import { ratingSummaries, type RatingSummary } from './music-ratings.js'
 import { canSee, decodeCursor, loadJob, nextCursor } from './videos.js'
 
 /** One request carries at most this much (Netlify's request limit is about 4.5 MB); bigger files use sessions. */
@@ -213,7 +214,14 @@ export async function attachableMedia(repo: Repo, ids: string[], max: number): P
   return unique
 }
 
-export async function mediaDto(deps: Deps, p: Principal, m: MediaRow, usage?: Record<string, string[]>) {
+export async function mediaDto(
+  deps: Deps,
+  p: Principal,
+  m: MediaRow,
+  usage?: Record<string, string[]>,
+  /** A list's rating summaries, loaded once for all its audio; loaded here for this item when left out. */
+  ratings?: Record<string, RatingSummary>,
+) {
   // Every signed link is issued here, so a take or screen recording no one let this person read never gets one.
   if (!(await canReadMedia(deps.store, p, m))) throw new ApiError('not_found', 'Media not found.')
   const uploader = await deps.store.getUser(m.uploaderId)
@@ -225,6 +233,8 @@ export async function mediaDto(deps: Deps, p: Principal, m: MediaRow, usage?: Re
     if (job && !job.deletedAt && canSee(p, job)) usedIn++
   }
   const ready = m.status === 'ready'
+  const rating =
+    m.kind === 'audio' ? ((ratings ?? (await ratingSummaries(deps, p, [m])))[m.id] ?? null) : null
   return {
     id: m.id,
     kind: m.kind,
@@ -241,6 +251,7 @@ export async function mediaDto(deps: Deps, p: Principal, m: MediaRow, usage?: Re
     uploader: { id: m.uploaderId, name: uploader?.name ?? null, email: uploader?.email ?? null },
     createdAt: m.createdAt,
     usedIn,
+    rating,
     urls: ready
       ? {
           file: await signed(deps, m.id, 'file'),
@@ -306,10 +317,10 @@ export async function listMedia(
   })
   const page = rows.slice(0, limit)
   const usage = await deps.store.mediaUsage(page.map((m) => m.id))
+  const readable = await readableMedia(deps.store, p, page)
+  const ratings = await ratingSummaries(deps, p, readable)
   return {
-    items: await Promise.all(
-      (await readableMedia(deps.store, p, page)).map((m) => mediaDto(deps, p, m, usage)),
-    ),
+    items: await Promise.all(readable.map((m) => mediaDto(deps, p, m, usage, ratings))),
     // Only newest-first pages continue; the other orders return the first `limit` matches.
     nextCursor: sort === 'newest' ? nextCursor(rows.length, limit, page) : null,
   }

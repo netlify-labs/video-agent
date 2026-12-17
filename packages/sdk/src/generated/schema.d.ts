@@ -1791,6 +1791,50 @@ export interface paths {
         patch: operations["updateMedia"];
         trace?: never;
     };
+    "/api/v1/media/{id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A music track's rating
+         * @description Everyone's thumbs on an audio item, and yours for one video that uses it (videoId) or in the library.
+         */
+        get: operations["getMediaRating"];
+        /**
+         * Rate a music track
+         * @description Sets your thumbs up or down on an audio item, for one video that uses it (videoId) or in the library; null clears it. Tracks with low scores are picked less often for new videos' music, and not at all once they score -3 or lower while another track would do.
+         */
+        put: operations["setMediaRating"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Videos that use an item
+         * @description The videos you can see whose versions use this item, newest first (at most 50), with your rating of the track in each.
+         */
+        get: operations["listMediaVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}/trace": {
         parameters: {
             query?: never;
@@ -2318,6 +2362,8 @@ export interface components {
                 /** @description A tiny blurred poster as a data URI, to show while the poster loads. */
                 lqip?: string;
             } | null;
+            /** @description The library audio item playing as its music (rate it with PUT /api/v1/media/{id}/rating); null without one */
+            musicMediaId: string | null;
             /** @description CC BY media this version was made with (Openverse music from the library, or fetched by the run itself): show the credit wherever the video is shown */
             credits: components["schemas"]["Credit"][];
             publications: components["schemas"]["Publication"][];
@@ -2750,6 +2796,18 @@ export interface components {
             createdAt: string;
             /** @description Videos you can see that use it */
             usedIn: number;
+            /** @description For audio: thumbs up and down from everyone, and yours in the library; null otherwise */
+            rating: {
+                up: number;
+                down: number;
+                /** @description Ups minus downs. Low scores make the server pick the track less often for new videos. */
+                score: number;
+                /**
+                 * @description Your rating (for the video asked about)
+                 * @enum {string|null}
+                 */
+                mine: "up" | "down" | null;
+            } | null;
             /** @description Signed for 10 minutes; null until the item is ready */
             urls: {
                 file: string;
@@ -3983,6 +4041,48 @@ export interface components {
              *     ]
              */
             queries: string[];
+        };
+        MusicRating: {
+            up: number;
+            down: number;
+            /** @description Ups minus downs. Low scores make the server pick the track less often for new videos. */
+            score: number;
+            /**
+             * @description Your rating (for the video asked about)
+             * @enum {string|null}
+             */
+            mine: "up" | "down" | null;
+        };
+        RateMusic: {
+            /**
+             * @description Thumbs up or down; null clears yours
+             * @enum {string|null}
+             */
+            value: "up" | "down" | null;
+            /** @description The video you heard it in (it must use the track); leave out to rate it in the library */
+            videoId?: string | null;
+        };
+        MediaVideos: {
+            /** @description Newest first, at most 50 */
+            items: components["schemas"]["Video"][];
+            /** @description Every video you can see that uses it */
+            total: number;
+            /** @description For audio: its rating in the library */
+            rating: {
+                up: number;
+                down: number;
+                /** @description Ups minus downs. Low scores make the server pick the track less often for new videos. */
+                score: number;
+                /**
+                 * @description Your rating (for the video asked about)
+                 * @enum {string|null}
+                 */
+                mine: "up" | "down" | null;
+            } | null;
+            /** @description Per listed video id, your rating of the track in that video */
+            myRatings: {
+                [key: string]: "up" | "down" | null;
+            };
         };
         /** @description Pointer trace v1. Positions are 0-1 fractions of the frame, times seconds into the recording. See /docs/cli#record. */
         PointerTrace: {
@@ -11746,6 +11846,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict or not ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMediaRating: {
+        parameters: {
+            query?: {
+                /** @description Your rating for this video */
+                videoId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rating */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicRating"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict or not ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setMediaRating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateMusic"];
+            };
+        };
+        responses: {
+            /** @description Rated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicRating"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict or not ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listMediaVideos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Videos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaVideos"];
                 };
             };
             /** @description Invalid request */

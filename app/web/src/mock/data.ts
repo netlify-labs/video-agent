@@ -114,6 +114,8 @@ function ready(
     createdAt: ago(o.at + 0.3),
     plan: o.plan ?? null,
     credits: o.music ?? [],
+    // A version with music plays the library's piano track (when localStorage.mockLibraryMusic seeded it).
+    musicMediaId: o.music ? 'med_libpiano' : null,
 
     verdicts: { approved: 0, changesRequested: 0, mine: null },
     incorporates: o.feedback?.length ?? 0,
@@ -308,6 +310,7 @@ export const videos: Video[] = [
       publications: [],
       destinations: [],
       credits: [],
+      musicMediaId: null,
     },
   ]),
   video('vid_queued', 'Edge functions explainer, vertical', '9:16', people.marco, [
@@ -352,6 +355,7 @@ export const videos: Video[] = [
       publications: [],
       destinations: [],
       credits: [],
+      musicMediaId: null,
     },
   ]),
   video(
@@ -569,6 +573,7 @@ export const videos: Video[] = [
       publications: [],
       destinations: [],
       credits: [],
+      musicMediaId: null,
     },
   ]),
 ]
